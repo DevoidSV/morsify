@@ -1032,17 +1032,23 @@
       e.preventDefault();
       inputSendSymbol(".");
     });
+    dom.btnDot.addEventListener("contextmenu", (e) => e.preventDefault());
 
     dom.btnDash.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       inputSendSymbol("-");
     });
+    dom.btnDash.addEventListener("contextmenu", (e) => e.preventDefault());
 
     dom.btnTelegraph.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       startTelegraphPress();
     });
+    dom.btnTelegraph.addEventListener("contextmenu", (e) => e.preventDefault());
     window.addEventListener("pointerup", () => {
+      if (runtime.keyIsDown) endTelegraphPress();
+    });
+    window.addEventListener("pointercancel", () => {
       if (runtime.keyIsDown) endTelegraphPress();
     });
 
