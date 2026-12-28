@@ -32,6 +32,7 @@
       pitch: 650,
       volume: 70,
       muted: false,
+      theme: "dark", // "dark" | "light"
       keyerStyle: "dual", // "dual" | "single"
       hintMode: "auto", // "auto" | "always" | "off"
       stats: {}, // { [char]: { send: {hits, misses, streak}, receive: {hits, misses, streak} } }
@@ -131,6 +132,9 @@
       lamp: $("panel-lamp"),
     },
 
+    btnTheme: $("btn-theme"),
+    iconSun: $("icon-sun"),
+    iconMoon: $("icon-moon"),
     volumeControl: $("volume-control"),
     btnVolume: $("btn-volume"),
     volumePopover: $("volume-popover"),
@@ -314,6 +318,22 @@
     if (playPreview && v > 0) {
       audio.playToneBurst(75);
     }
+  }
+
+  function applyTheme(theme) {
+    const resolved = theme === "light" ? "light" : "dark";
+    persisted.theme = resolved;
+    document.documentElement.dataset.theme = resolved;
+    const isLight = resolved === "light";
+    dom.iconSun.hidden = isLight;
+    dom.iconMoon.hidden = !isLight;
+    dom.btnTheme.setAttribute(
+      "aria-label",
+      isLight ? "Switch to dark mode" : "Switch to light mode"
+    );
+    dom.btnTheme.title = isLight ? "Switch to dark mode" : "Switch to light mode";
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", isLight ? "#f5f1ea" : "#131210");
   }
 
   function isModalOpen() {
@@ -957,6 +977,12 @@
       tab.addEventListener("click", () => switchMode(tab.dataset.mode));
     });
 
+    // Theme toggle (Sun / Moon)
+    dom.btnTheme.addEventListener("click", () => {
+      applyTheme(persisted.theme === "light" ? "dark" : "light");
+      savePersisted();
+    });
+
     // Header quick-access volume popover
     dom.btnVolume.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1464,6 +1490,7 @@
   // =========================================================================
 
   function init() {
+    applyTheme(persisted.theme);
     syncAudioSettings();
     applyKeyerStyle(persisted.keyerStyle);
     updateSegmented("[data-hint-mode]", "hintMode", persisted.hintMode);

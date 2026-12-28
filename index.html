@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <header class="app-header">
@@ -36,6 +36,15 @@
       </nav>
 
       <div class="header-actions">
+        <button id="btn-theme" class="icon-btn theme-btn" type="button" aria-label="Switch to light mode" title="Toggle light / dark mode">
+          <svg id="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
         <div class="volume-control" id="volume-control">
           <button
             id="btn-volume"
@@ -476,9 +485,9 @@
     </div>
   </div>
 
-  <script src="morse-data.js?v=4"></script>
-  <script src="mnemonics.js?v=4"></script>
-  <script src="audio-engine.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="morse-data.js?v=5"></script>
+  <script src="mnemonics.js?v=5"></script>
+  <script src="audio-engine.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
