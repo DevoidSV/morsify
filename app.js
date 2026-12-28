@@ -99,6 +99,7 @@
     recvHits: 0,
     recvTotal: 0,
     recvAnswered: false,
+    recvHintCount: 0,
 
     // Blinking Light (KTANE) mode
     lampBank: "ktane", // "ktane" | "common" | "letters"
@@ -168,6 +169,7 @@
     recvPromptLabel: $("recv-prompt-label"),
     recvBeacon: $("recv-beacon"),
     recvTape: $("recv-tape"),
+    recvImageHint: $("recv-image-hint"),
     recvInput: $("recv-input"),
     recvFeedback: $("recv-feedback"),
     recvStreak: $("recv-streak"),
@@ -178,6 +180,7 @@
     btnRecvCheck: $("btn-recv-check"),
     btnRecvReplay: $("btn-recv-replay"),
     btnRecvSlower: $("btn-recv-slower"),
+    btnRecvHint: $("btn-recv-hint"),
     btnRecvReveal: $("btn-recv-reveal"),
     btnRecvNext: $("btn-recv-next"),
     recvAlphaGrid: $("recv-alpha-grid"),
@@ -600,8 +603,11 @@
 
   function nextReceiveTarget(forcedChar = null) {
     runtime.recvAnswered = false;
+    runtime.recvHintCount = 0;
     dom.recvInput.value = "";
     dom.recvTape.textContent = "";
+    dom.recvImageHint.innerHTML = "";
+    dom.recvImageHint.hidden = true;
     dom.recvFeedback.textContent = "";
     dom.recvFeedback.className = "feedback-banner";
 
@@ -1245,6 +1251,22 @@
     dom.btnRecvReplay.addEventListener("click", () => playReceiveCurrent(0));
     dom.btnRecvSlower.addEventListener("click", () => playReceiveCurrent(-5));
     dom.btnRecvNext.addEventListener("click", () => nextReceiveTarget());
+
+    dom.btnRecvHint.addEventListener("click", () => {
+      const target = runtime.recvTarget.toUpperCase();
+      runtime.recvHintCount = Math.min(target.length, runtime.recvHintCount + 1);
+      const charsToShow = target.slice(0, runtime.recvHintCount).split("");
+      const items = charsToShow.map((ch) => {
+        const mnemonic = window.MorseMnemonics?.[ch];
+        if (mnemonic) {
+          return `<img class="recv-hint-img" src="${mnemonic.img}" alt="Visual mnemonic hint" />`;
+        }
+        return `<span class="recv-hint-empty">No picture for number</span>`;
+      });
+      dom.recvImageHint.innerHTML = items.join("");
+      dom.recvImageHint.hidden = false;
+      dom.recvInput.focus();
+    });
 
     dom.btnRecvReveal.addEventListener("click", () => {
       const target = runtime.recvTarget;

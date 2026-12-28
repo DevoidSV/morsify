@@ -784,6 +784,32 @@ select:focus-visible {
   text-align: center;
 }
 
+.recv-image-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  animation: fadeSlideIn 180ms ease-out;
+}
+
+.recv-hint-img {
+  width: auto;
+  max-width: 112px;
+  height: 68px;
+  object-fit: contain;
+  display: block;
+}
+
+.recv-hint-empty {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
 .cue-toggles {
   display: flex;
   align-items: center;
