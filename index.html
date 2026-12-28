@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Morsify — Two-Way Morse Code &amp; Blinking Light Trainer</title>
+  <meta name="description" content="Master Morse code both ways: Send (encode letters & words), Receive (decode audio & signals), and practice KTANE-style blinking light decoding." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1916'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f5a623'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-mark-dot"></span>
+        </div>
+        <h1 class="brand-title">Morsify</h1>
+      </div>
+
+      <nav class="mode-nav" role="tablist" aria-label="Practice modes">
+        <button id="tab-send" class="mode-tab" role="tab" aria-selected="true" aria-controls="panel-send" data-mode="send">
+          Send
+        </button>
+        <button id="tab-receive" class="mode-tab" role="tab" aria-selected="false" aria-controls="panel-receive" data-mode="receive">
+          Receive
+        </button>
+        <button id="tab-lamp" class="mode-tab" role="tab" aria-selected="false" aria-controls="panel-lamp" data-mode="lamp">
+          <span class="tab-accent-dot" aria-hidden="true"></span>
+          Blinking Light
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle audio sidetone">
+          <span id="mute-label">Sound On</span>
+        </button>
+        <button id="btn-reference" class="icon-btn" type="button" title="Open Morse reference chart">
+          Chart
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" title="Customize letters, speed & reset">
+          Pool &amp; Settings
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ================================================================
+         MODE 1: SEND (Encode: Letter / Word -> Tap Morse)
+         ================================================================ -->
+    <section id="panel-send" class="mode-panel is-active" role="tabpanel" aria-labelledby="tab-send">
+      <div class="stage-toolbar">
+        <div class="segmented" role="group" aria-label="Send drill type">
+          <button id="send-scope-letters" class="is-active" type="button" data-send-scope="letters">Letters</button>
+          <button id="send-scope-words" type="button" data-send-scope="words">Short Words</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Hint visibility">
+          <button id="send-hint-auto" class="is-active" type="button" data-hint-mode="auto">Hints: Auto</button>
+          <button id="send-hint-on" type="button" data-hint-mode="always">Always</button>
+          <button id="send-hint-off" type="button" data-hint-mode="off">Off</button>
+        </div>
+
+        <div class="stat-strip">
+          <span class="stat-item">Streak <strong id="send-streak">0</strong></span>
+          <span class="stat-item">Accuracy <strong id="send-accuracy">—</strong></span>
+        </div>
+      </div>
+
+      <div id="send-stage" class="stage-card">
+        <div class="prompt-display">
+          <span class="prompt-label" id="send-prompt-label">Tap this letter in Morse</span>
+          <div id="send-target" class="target-char" aria-live="polite">A</div>
+          <div id="send-hint" class="hint-line" aria-live="polite"></div>
+        </div>
+
+        <div id="send-buffer" class="morse-buffer" aria-label="Your tapped Morse code">
+          <span class="morse-buffer-placeholder">Tap dot or dash…</span>
+        </div>
+
+        <div id="send-feedback" class="feedback-banner" aria-live="polite"></div>
+
+        <div class="keyer-area">
+          <!-- Two-Button Keyer (Hello Morse style) -->
+          <div id="dual-keyer" class="dual-keys">
+            <button id="btn-dot" class="tactile-key" type="button">
+              <span class="key-glyph"><span class="key-glyph-dot"></span></span>
+              <span class="key-title">Dot</span>
+              <span class="key-shortcut">J · Z · ← · .</span>
+            </button>
+            <button id="btn-dash" class="tactile-key" type="button">
+              <span class="key-glyph"><span class="key-glyph-dash"></span></span>
+              <span class="key-title">Dash</span>
+              <span class="key-shortcut">K · X · → · -</span>
+            </button>
+          </div>
+
+          <!-- Single Telegraph Key (Spacebar hold) -->
+          <div id="single-keyer" class="single-key-wrap" hidden>
+            <button id="btn-telegraph" class="tactile-key single-key-btn" type="button">
+              <span class="key-title">Hold Telegraph Key</span>
+              <span class="key-shortcut">Spacebar or press &amp; hold · Short = Dot, Long = Dash</span>
+            </button>
+            <div class="hold-meter" aria-hidden="true">
+              <div class="hold-meter-threshold"></div>
+              <div id="hold-meter-fill" class="hold-meter-fill"></div>
+            </div>
+          </div>
+
+          <div class="keyer-footer">
+            <div class="segmented" role="group" aria-label="Keyer style">
+              <button id="keyer-style-dual" class="is-active" type="button" data-keyer="dual">2 Buttons</button>
+              <button id="keyer-style-single" type="button" data-keyer="single">Telegraph Key</button>
+            </div>
+            <div style="display:flex; gap:0.5rem;">
+              <button id="btn-send-clear" class="subtle-btn" type="button">Clear (Bksp)</button>
+              <button id="btn-send-reveal" class="subtle-btn" type="button">Hint</button>
+              <button id="btn-send-skip" class="subtle-btn" type="button">Skip</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         MODE 2: RECEIVE (Decode: Hear / See Morse -> Type Letter / Word)
+         ================================================================ -->
+    <section id="panel-receive" class="mode-panel" role="tabpanel" aria-labelledby="tab-receive">
+      <div class="stage-toolbar">
+        <div class="segmented" role="group" aria-label="Receive drill type">
+          <button id="recv-scope-letters" class="is-active" type="button" data-recv-scope="letters">Letters</button>
+          <button id="recv-scope-words" type="button" data-recv-scope="words">Short Words</button>
+        </div>
+
+        <div class="cue-toggles" role="group" aria-label="Receive cues">
+          <button id="recv-cue-sound" class="toggle-chip is-on" type="button">Audio</button>
+          <button id="recv-cue-light" class="toggle-chip is-on" type="button">Signal Light</button>
+          <button id="recv-cue-dots" class="toggle-chip" type="button">Show Dots/Dashes</button>
+        </div>
+
+        <div class="stat-strip">
+          <span class="stat-item">Streak <strong id="recv-streak">0</strong></span>
+          <span class="stat-item">Accuracy <strong id="recv-accuracy">—</strong></span>
+        </div>
+      </div>
+
+      <div id="recv-stage" class="stage-card">
+        <div class="signal-beacon-wrap">
+          <span class="prompt-label" id="recv-prompt-label">Listen &amp; type the letter</span>
+          <div id="recv-beacon" class="signal-beacon" aria-hidden="true"></div>
+          <div id="recv-tape" class="receive-visual-tape" aria-live="polite"></div>
+        </div>
+
+        <div class="decode-input-row">
+          <input
+            id="recv-input"
+            class="decode-input"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="Type answer…"
+            aria-label="Decoded letter or word"
+          />
+          <button id="btn-recv-check" class="primary-btn" type="button">Check</button>
+        </div>
+
+        <div id="recv-feedback" class="feedback-banner" aria-live="polite"></div>
+
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap; justify-content:center;">
+          <button id="btn-recv-replay" class="subtle-btn" type="button">Replay (Space)</button>
+          <button id="btn-recv-slower" class="subtle-btn" type="button">Replay Slower</button>
+          <button id="btn-recv-reveal" class="subtle-btn" type="button">Reveal Answer</button>
+          <button id="btn-recv-next" class="subtle-btn" type="button">Next</button>
+        </div>
+
+        <div id="recv-alpha-grid" class="quick-alpha-grid" aria-label="On-screen letter buttons"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         MODE 3: BLINKING LIGHT (KTANE-Style Visual Lamp Simulator)
+         ================================================================ -->
+    <section id="panel-lamp" class="mode-panel" role="tabpanel" aria-labelledby="tab-lamp">
+      <div class="stage-toolbar">
+        <div class="segmented" role="group" aria-label="Blinking light word bank">
+          <button id="lamp-bank-ktane" class="is-active" type="button" data-lamp-bank="ktane">KTANE 16 Words</button>
+          <button id="lamp-bank-common" type="button" data-lamp-bank="common">Common Words</button>
+          <button id="lamp-bank-letters" type="button" data-lamp-bank="letters">Single Letters</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Lamp speed">
+          <button id="lamp-speed-slow" type="button" data-lamp-wpm="9">Slow</button>
+          <button id="lamp-speed-ktane" class="is-active" type="button" data-lamp-wpm="13">KTANE Speed</button>
+          <button id="lamp-speed-fast" type="button" data-lamp-wpm="17">Fast</button>
+        </div>
+
+        <div class="stat-strip">
+          <span class="stat-item">Solved <strong id="lamp-solved">0</strong></span>
+        </div>
+      </div>
+
+      <div id="lamp-stage" class="stage-card">
+        <div class="ktane-housing">
+          <div class="ktane-top-strip">
+            <span>VISUAL TRANSMITTER · LOOPING</span>
+            <span class="loop-status" id="lamp-loop-status">
+              <span id="lamp-loop-led" class="loop-led" aria-hidden="true"></span>
+              <span id="lamp-loop-text">Cycle Ready</span>
+            </span>
+          </div>
+
+          <div class="ktane-lamp-socket">
+            <div id="ktane-bulb" class="ktane-bulb" role="img" aria-label="Morse code blinking light"></div>
+          </div>
+
+          <div id="lamp-tape" class="ktane-tape is-hidden" aria-live="off">
+            Live tape hidden (authentic mode)
+          </div>
+        </div>
+
+        <div class="cue-toggles" role="group" aria-label="Blinking light training aids">
+          <button id="lamp-opt-loop-ind" class="toggle-chip is-on" type="button">Loop Start Pulse</button>
+          <button id="lamp-opt-tape" class="toggle-chip" type="button">Show Live Tape</button>
+          <button id="lamp-opt-audio" class="toggle-chip" type="button">Add Audio</button>
+        </div>
+
+        <div class="ktane-scratchpad">
+          <div class="decode-input-row" style="max-width:100%;">
+            <input
+              id="lamp-answer"
+              class="decode-input"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="Type decoded word…"
+              aria-label="Decoded word from blinking light"
+            />
+            <button id="btn-lamp-check" class="primary-btn" type="button">Verify</button>
+          </div>
+
+          <div class="scratch-row">
+            <input
+              id="lamp-notes"
+              class="scratch-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Optional scratchpad (e.g. ... .... . .-.. .-..)"
+              aria-label="Optional dot and dash scratchpad"
+            />
+            <button id="btn-lamp-notes-clear" class="subtle-btn" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div id="lamp-feedback" class="feedback-banner" aria-live="polite"></div>
+
+        <div class="ktane-controls-row">
+          <button id="btn-lamp-toggle" class="subtle-btn" type="button">Pause Lamp</button>
+          <button id="btn-lamp-restart" class="subtle-btn" type="button">Restart Loop</button>
+          <button id="btn-lamp-hint" class="subtle-btn" type="button">Reveal Next Letter</button>
+          <button id="btn-lamp-reveal" class="subtle-btn" type="button">Reveal Word</button>
+          <button id="btn-lamp-next" class="subtle-btn" type="button">New Signal</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SHARED MASTERY STRIP (Click any letter to drill or inspect)
+         ================================================================ -->
+    <section class="mastery-card" aria-label="Character mastery overview">
+      <div class="mastery-header">
+        <h2 class="mastery-title" id="mastery-title">Active Pool Mastery (Letters A–Z)</h2>
+        <span class="mastery-legend">Click any character to practice it now · Numbers off by default</span>
+      </div>
+      <div id="mastery-grid" class="mastery-grid"></div>
+    </section>
+  </main>
+
+  <!-- ==================================================================
+       SETTINGS & CHARACTER POOL MODAL
+       ================================================================== -->
+  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="settings-title" class="modal-title">Character Pool &amp; Settings</h2>
+        <button id="btn-close-settings" class="subtle-btn" type="button">Done</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-group">
+          <h3 class="setting-group-title">Audio &amp; Timing</h3>
+          <div class="setting-row">
+            <div>
+              <label for="slider-wpm">Playback Speed (Receive)</label>
+              <small>Standard Morse speed with comfortable letter spacing</small>
+            </div>
+            <div class="range-wrap">
+              <input id="slider-wpm" type="range" min="8" max="25" value="15" />
+              <span id="val-wpm" class="range-val">15 WPM</span>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <label for="slider-pitch">Tone Pitch</label>
+              <small>CW sidetone frequency</small>
+            </div>
+            <div class="range-wrap">
+              <input id="slider-pitch" type="range" min="400" max="900" step="25" value="650" />
+              <span id="val-pitch" class="range-val">650 Hz</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <h3 class="setting-group-title">Active Character Pool</h3>
+          <div class="setting-row">
+            <div>
+              <label for="chk-numbers">Include Numbers (0–9)</label>
+              <small>Off by default so you can stay focused on letters</small>
+            </div>
+            <input id="chk-numbers" type="checkbox" />
+          </div>
+
+          <div class="preset-row">
+            <button class="subtle-btn" type="button" data-preset="all_letters">All Letters (A–Z)</button>
+            <button class="subtle-btn" type="button" data-preset="basics">Core Basics</button>
+            <button class="subtle-btn" type="button" data-preset="tricky">Tricky &amp; Long</button>
+            <button class="subtle-btn" type="button" data-preset="confusables">Confusable Pairs</button>
+          </div>
+
+          <div id="pool-picker-grid" class="pool-picker-grid" aria-label="Toggle individual characters"></div>
+        </div>
+
+        <div class="setting-group">
+          <h3 class="setting-group-title">Progress &amp; Reset</h3>
+          <div class="danger-zone">
+            <div>
+              <strong style="font-size:0.9rem;">Reset All Progress</strong>
+              <div style="font-size:0.8rem; color:var(--text-secondary);">Clears streaks, accuracy stats, and mastery bars.</div>
+            </div>
+            <button id="btn-reset-progress" class="danger-btn" type="button">Reset Progress</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       MORSE REFERENCE CHART MODAL
+       ================================================================== -->
+  <div id="modal-reference" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ref-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="ref-title" class="modal-title">Morse Reference Chart</h2>
+        <button id="btn-close-reference" class="subtle-btn" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0; font-size:0.85rem; color:var(--text-secondary);">
+          Click any character to hear its rhythm at your current speed.
+        </p>
+        <div class="setting-group">
+          <h3 class="setting-group-title">Letters (A–Z)</h3>
+          <div id="ref-letters-grid" class="ref-grid"></div>
+        </div>
+        <div class="setting-group">
+          <h3 class="setting-group-title">Numbers (0–9)</h3>
+          <div id="ref-numbers-grid" class="ref-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="morse-data.js"></script>
+  <script src="audio-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1293 @@
+/**
+ * Morsify — Main Application Controller
+ * Modes: Send (Encode), Receive (Decode), Blinking Light (KTANE-Style Simulator)
+ */
+
+(() => {
+  const STORAGE_KEY = "morsify_state_v1";
+  const {
+    MORSE_MAP,
+    ALL_LETTERS,
+    ALL_NUMBERS,
+    POOL_PRESETS,
+    KTANE_WORDS,
+    COMMON_WORDS,
+    formatMorseDisplay,
+    pickAdaptiveChar,
+    pickWord,
+    getCharMastery,
+  } = window.MorseData;
+
+  const audio = window.morseAudio;
+
+  // =========================================================================
+  // Persistent & Runtime State
+  // =========================================================================
+
+  function createDefaultPersisted() {
+    return {
+      activePool: [...ALL_LETTERS], // Letters-only by default
+      includeNumbers: false,
+      wpm: 15,
+      pitch: 650,
+      muted: false,
+      keyerStyle: "dual", // "dual" | "single"
+      hintMode: "auto", // "auto" | "always" | "off"
+      stats: {}, // { [char]: { send: {hits, misses, streak}, receive: {hits, misses, streak} } }
+      lampSolved: 0,
+    };
+  }
+
+  function loadPersisted() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return createDefaultPersisted();
+      const parsed = JSON.parse(raw);
+      const base = createDefaultPersisted();
+      return {
+        ...base,
+        ...parsed,
+        activePool:
+          Array.isArray(parsed.activePool) && parsed.activePool.length > 0
+            ? parsed.activePool.filter((c) => MORSE_MAP[c])
+            : base.activePool,
+        stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
+      };
+    } catch {
+      return createDefaultPersisted();
+    }
+  }
+
+  let persisted = loadPersisted();
+
+  function savePersisted() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const runtime = {
+    mode: "send", // "send" | "receive" | "lamp"
+
+    // Send mode
+    sendScope: "letters", // "letters" | "words"
+    sendTarget: "A",
+    sendWordIndex: 0,
+    sendBuffer: "",
+    sendLocked: false,
+    sendMissedCurrent: false,
+    sendStreak: 0,
+    sendHits: 0,
+    sendTotal: 0,
+
+    // Single telegraph key state
+    keyDownAt: 0,
+    keyIsDown: false,
+    holdRaf: null,
+    dashThresholdMs: 185,
+
+    // Receive mode
+    recvScope: "letters", // "letters" | "words"
+    recvTarget: "A",
+    recvCueSound: true,
+    recvCueLight: true,
+    recvCueDots: false,
+    recvStreak: 0,
+    recvHits: 0,
+    recvTotal: 0,
+    recvAnswered: false,
+
+    // Blinking Light (KTANE) mode
+    lampBank: "ktane", // "ktane" | "common" | "letters"
+    lampWpm: 13,
+    lampTarget: "SHELL",
+    lampRunning: false,
+    lampShowLoopInd: true,
+    lampShowTape: false,
+    lampAudio: false,
+    lampHintCount: 0,
+    lampTapeChunks: [],
+
+    // Reset button confirmation state
+    resetArmed: false,
+    resetTimer: null,
+  };
+
+  // =========================================================================
+  // DOM References
+  // =========================================================================
+
+  const $ = (id) => document.getElementById(id);
+
+  const dom = {
+    tabs: document.querySelectorAll(".mode-tab"),
+    panels: {
+      send: $("panel-send"),
+      receive: $("panel-receive"),
+      lamp: $("panel-lamp"),
+    },
+
+    btnMute: $("btn-mute"),
+    muteLabel: $("mute-label"),
+    btnReference: $("btn-reference"),
+    btnSettings: $("btn-settings"),
+
+    // Send
+    sendStage: $("send-stage"),
+    sendPromptLabel: $("send-prompt-label"),
+    sendTarget: $("send-target"),
+    sendHint: $("send-hint"),
+    sendBuffer: $("send-buffer"),
+    sendFeedback: $("send-feedback"),
+    sendStreak: $("send-streak"),
+    sendAccuracy: $("send-accuracy"),
+    dualKeyer: $("dual-keyer"),
+    singleKeyer: $("single-keyer"),
+    btnDot: $("btn-dot"),
+    btnDash: $("btn-dash"),
+    btnTelegraph: $("btn-telegraph"),
+    holdMeterFill: $("hold-meter-fill"),
+    btnSendClear: $("btn-send-clear"),
+    btnSendReveal: $("btn-send-reveal"),
+    btnSendSkip: $("btn-send-skip"),
+
+    // Receive
+    recvStage: $("recv-stage"),
+    recvPromptLabel: $("recv-prompt-label"),
+    recvBeacon: $("recv-beacon"),
+    recvTape: $("recv-tape"),
+    recvInput: $("recv-input"),
+    recvFeedback: $("recv-feedback"),
+    recvStreak: $("recv-streak"),
+    recvAccuracy: $("recv-accuracy"),
+    recvCueSound: $("recv-cue-sound"),
+    recvCueLight: $("recv-cue-light"),
+    recvCueDots: $("recv-cue-dots"),
+    btnRecvCheck: $("btn-recv-check"),
+    btnRecvReplay: $("btn-recv-replay"),
+    btnRecvSlower: $("btn-recv-slower"),
+    btnRecvReveal: $("btn-recv-reveal"),
+    btnRecvNext: $("btn-recv-next"),
+    recvAlphaGrid: $("recv-alpha-grid"),
+
+    // Blinking Light (KTANE)
+    lampStage: $("lamp-stage"),
+    lampSolved: $("lamp-solved"),
+    ktaneBulb: $("ktane-bulb"),
+    lampLoopLed: $("lamp-loop-led"),
+    lampLoopText: $("lamp-loop-text"),
+    lampTape: $("lamp-tape"),
+    lampOptLoopInd: $("lamp-opt-loop-ind"),
+    lampOptTape: $("lamp-opt-tape"),
+    lampOptAudio: $("lamp-opt-audio"),
+    lampAnswer: $("lamp-answer"),
+    btnLampCheck: $("btn-lamp-check"),
+    lampNotes: $("lamp-notes"),
+    btnLampNotesClear: $("btn-lamp-notes-clear"),
+    lampFeedback: $("lamp-feedback"),
+    btnLampToggle: $("btn-lamp-toggle"),
+    btnLampRestart: $("btn-lamp-restart"),
+    btnLampHint: $("btn-lamp-hint"),
+    btnLampReveal: $("btn-lamp-reveal"),
+    btnLampNext: $("btn-lamp-next"),
+
+    // Mastery strip
+    masteryTitle: $("mastery-title"),
+    masteryGrid: $("mastery-grid"),
+
+    // Modals
+    modalSettings: $("modal-settings"),
+    btnCloseSettings: $("btn-close-settings"),
+    sliderWpm: $("slider-wpm"),
+    valWpm: $("val-wpm"),
+    sliderPitch: $("slider-pitch"),
+    valPitch: $("val-pitch"),
+    chkNumbers: $("chk-numbers"),
+    poolPickerGrid: $("pool-picker-grid"),
+    btnResetProgress: $("btn-reset-progress"),
+
+    modalReference: $("modal-reference"),
+    btnCloseReference: $("btn-close-reference"),
+    refLettersGrid: $("ref-letters-grid"),
+    refNumbersGrid: $("ref-numbers-grid"),
+  };
+
+  // =========================================================================
+  // Helpers
+  // =========================================================================
+
+  function recordResult(char, direction, isHit) {
+    const ch = char.toUpperCase();
+    if (!MORSE_MAP[ch]) return;
+    if (!persisted.stats[ch]) {
+      persisted.stats[ch] = {
+        send: { hits: 0, misses: 0, streak: 0 },
+        receive: { hits: 0, misses: 0, streak: 0 },
+      };
+    }
+    const bucket = persisted.stats[ch][direction];
+    if (isHit) {
+      bucket.hits += 1;
+      bucket.streak += 1;
+    } else {
+      bucket.misses += 1;
+      bucket.streak = 0;
+    }
+    savePersisted();
+    renderMasteryStrip();
+  }
+
+  function flashStage(el, kind) {
+    el.classList.remove("flash-ok", "flash-err");
+    void el.offsetWidth; // trigger reflow for animation replay
+    el.classList.add(kind === "ok" ? "flash-ok" : "flash-err");
+    setTimeout(() => {
+      el.classList.remove("flash-ok", "flash-err");
+    }, 360);
+  }
+
+  function formatAccuracy(hits, total) {
+    if (total === 0) return "—";
+    return `${Math.round((hits / total) * 100)}%`;
+  }
+
+  function syncAudioSettings() {
+    audio.setFrequency(persisted.pitch);
+    audio.setMuted(persisted.muted);
+    dom.muteLabel.textContent = persisted.muted ? "Muted" : "Sound On";
+    dom.btnMute.classList.toggle("is-active", !persisted.muted);
+  }
+
+  function isModalOpen() {
+    return (
+      dom.modalSettings.classList.contains("is-open") ||
+      dom.modalReference.classList.contains("is-open")
+    );
+  }
+
+  // =========================================================================
+  // Mode Switching
+  // =========================================================================
+
+  function switchMode(newMode) {
+    audio.stopAll();
+    dom.recvBeacon.classList.remove("is-lit");
+    dom.ktaneBulb.classList.remove("is-lit");
+    runtime.lampRunning = false;
+
+    runtime.mode = newMode;
+    dom.tabs.forEach((tab) => {
+      tab.setAttribute("aria-selected", String(tab.dataset.mode === newMode));
+    });
+    Object.entries(dom.panels).forEach(([key, panel]) => {
+      panel.classList.toggle("is-active", key === newMode);
+    });
+
+    if (newMode === "send") {
+      renderSendPrompt();
+    } else if (newMode === "receive") {
+      renderReceiveAlphaGrid();
+      playReceiveCurrent();
+      setTimeout(() => dom.recvInput.focus(), 60);
+    } else if (newMode === "lamp") {
+      startLampLoop();
+      setTimeout(() => dom.lampAnswer.focus(), 60);
+    }
+  }
+
+  // =========================================================================
+  // MODE 1: SEND (Encode)
+  // =========================================================================
+
+  function getCurrentSendChar() {
+    return runtime.sendScope === "words"
+      ? runtime.sendTarget[runtime.sendWordIndex]
+      : runtime.sendTarget;
+  }
+
+  function nextSendTarget(forcedChar = null) {
+    runtime.sendBuffer = "";
+    runtime.sendWordIndex = 0;
+    runtime.sendMissedCurrent = false;
+    runtime.sendLocked = false;
+
+    if (forcedChar && MORSE_MAP[forcedChar]) {
+      runtime.sendScope = "letters";
+      updateSegmented("[data-send-scope]", "sendScope", "letters");
+      runtime.sendTarget = forcedChar;
+    } else if (runtime.sendScope === "letters") {
+      runtime.sendTarget = pickAdaptiveChar(
+        persisted.activePool,
+        persisted.stats,
+        "send",
+        runtime.sendTarget
+      );
+    } else {
+      runtime.sendTarget = pickWord(COMMON_WORDS, persisted.activePool, runtime.sendTarget);
+    }
+
+    dom.sendFeedback.textContent = "";
+    dom.sendFeedback.className = "feedback-banner";
+    renderSendPrompt();
+  }
+
+  function renderSendPrompt() {
+    const ch = getCurrentSendChar();
+    const expectedCode = MORSE_MAP[ch] || "";
+
+    if (runtime.sendScope === "letters") {
+      dom.sendPromptLabel.textContent = "Tap this letter in Morse";
+      dom.sendTarget.className = "target-char";
+      dom.sendTarget.textContent = ch;
+    } else {
+      dom.sendPromptLabel.textContent = "Tap each letter of the word";
+      dom.sendTarget.className = "target-word";
+      dom.sendTarget.innerHTML = runtime.sendTarget
+        .split("")
+        .map((letter, idx) => {
+          const cls =
+            idx < runtime.sendWordIndex
+              ? "word-letter is-done"
+              : idx === runtime.sendWordIndex
+              ? "word-letter is-current"
+              : "word-letter";
+          return `<span class="${cls}">${letter}</span>`;
+        })
+        .join("");
+    }
+
+    // Hint visibility
+    const mastery = getCharMastery(persisted.stats, ch, "send");
+    const showHint =
+      persisted.hintMode === "always" ||
+      (persisted.hintMode === "auto" && (runtime.sendMissedCurrent || mastery < 0.22));
+
+    dom.sendHint.textContent = `${ch}  ${formatMorseDisplay(expectedCode)}`;
+    dom.sendHint.classList.toggle("is-visible", showHint);
+
+    renderSendBuffer();
+    dom.sendStreak.textContent = String(runtime.sendStreak);
+    dom.sendAccuracy.textContent = formatAccuracy(runtime.sendHits, runtime.sendTotal);
+  }
+
+  function renderSendBuffer() {
+    if (!runtime.sendBuffer) {
+      dom.sendBuffer.innerHTML =
+        '<span class="morse-buffer-placeholder">Tap dot or dash…</span>';
+      return;
+    }
+    dom.sendBuffer.innerHTML = runtime.sendBuffer
+      .split("")
+      .map((sym) =>
+        sym === "."
+          ? '<span class="morse-sym is-dot" aria-label="dot"></span>'
+          : '<span class="morse-sym is-dash" aria-label="dash"></span>'
+      )
+      .join("");
+  }
+
+  function inputSendSymbol(sym, playTone = true) {
+    if (runtime.mode !== "send" || runtime.sendLocked || isModalOpen()) return;
+
+    const unit = audio.unitMs(persisted.wpm);
+    if (playTone) {
+      audio.playToneBurst(sym === "." ? unit : unit * 2.6);
+    }
+
+    runtime.sendBuffer += sym;
+    renderSendBuffer();
+
+    const ch = getCurrentSendChar();
+    const expected = MORSE_MAP[ch];
+
+    if (runtime.sendBuffer === expected) {
+      // Exact match!
+      runtime.sendLocked = true;
+      runtime.sendHits += 1;
+      runtime.sendTotal += 1;
+      runtime.sendStreak += 1;
+      recordResult(ch, "send", true);
+      flashStage(dom.sendStage, "ok");
+      audio.playFeedback("ok");
+
+      if (
+        runtime.sendScope === "words" &&
+        runtime.sendWordIndex < runtime.sendTarget.length - 1
+      ) {
+        dom.sendFeedback.textContent = `${ch} (${formatMorseDisplay(expected)}) — nice!`;
+        dom.sendFeedback.className = "feedback-banner is-ok";
+        setTimeout(() => {
+          runtime.sendWordIndex += 1;
+          runtime.sendBuffer = "";
+          runtime.sendMissedCurrent = false;
+          runtime.sendLocked = false;
+          renderSendPrompt();
+        }, 240);
+      } else {
+        dom.sendFeedback.textContent =
+          runtime.sendScope === "words"
+            ? `Word "${runtime.sendTarget}" sent!`
+            : `Correct — ${ch} is ${formatMorseDisplay(expected)}`;
+        dom.sendFeedback.className = "feedback-banner is-ok";
+        setTimeout(() => nextSendTarget(), 360);
+      }
+    } else if (!expected.startsWith(runtime.sendBuffer)) {
+      // Wrong prefix — immediate feedback so user can retry cleanly
+      runtime.sendLocked = true;
+      runtime.sendTotal += 1;
+      runtime.sendStreak = 0;
+      runtime.sendMissedCurrent = true;
+      recordResult(ch, "send", false);
+      flashStage(dom.sendStage, "err");
+      audio.playFeedback("err");
+
+      const hintText =
+        persisted.hintMode === "off"
+          ? "Not quite — try again"
+          : `Not quite — ${ch} is ${formatMorseDisplay(expected)}`;
+      dom.sendFeedback.textContent = hintText;
+      dom.sendFeedback.className = "feedback-banner is-err";
+
+      if (persisted.hintMode !== "off") {
+        dom.sendHint.classList.add("is-visible");
+      }
+
+      setTimeout(() => {
+        runtime.sendBuffer = "";
+        runtime.sendLocked = false;
+        renderSendPrompt();
+      }, 480);
+    }
+  }
+
+  function applyKeyerStyle(style) {
+    persisted.keyerStyle = style;
+    savePersisted();
+    dom.dualKeyer.hidden = style !== "dual";
+    dom.singleKeyer.hidden = style !== "single";
+    updateSegmented("[data-keyer]", "keyer", style);
+  }
+
+  // Single telegraph key press/release mechanics
+  function startTelegraphPress() {
+    if (runtime.keyIsDown || runtime.sendLocked || runtime.mode !== "send" || isModalOpen()) {
+      return;
+    }
+    runtime.keyIsDown = true;
+    runtime.keyDownAt = performance.now();
+    dom.btnTelegraph.classList.add("is-pressed");
+    audio.startLiveTone();
+
+    const animateMeter = () => {
+      if (!runtime.keyIsDown) return;
+      const elapsed = performance.now() - runtime.keyDownAt;
+      const pct = Math.min(100, (elapsed / (runtime.dashThresholdMs * 2.4)) * 100);
+      dom.holdMeterFill.style.width = `${pct}%`;
+      dom.holdMeterFill.style.backgroundColor =
+        elapsed >= runtime.dashThresholdMs ? "var(--amber-bright)" : "var(--amber)";
+      runtime.holdRaf = requestAnimationFrame(animateMeter);
+    };
+    runtime.holdRaf = requestAnimationFrame(animateMeter);
+  }
+
+  function endTelegraphPress() {
+    if (!runtime.keyIsDown) return;
+    runtime.keyIsDown = false;
+    dom.btnTelegraph.classList.remove("is-pressed");
+    audio.stopLiveTone();
+    if (runtime.holdRaf) cancelAnimationFrame(runtime.holdRaf);
+    dom.holdMeterFill.style.width = "0%";
+
+    const elapsed = performance.now() - runtime.keyDownAt;
+    const sym = elapsed >= runtime.dashThresholdMs ? "-" : ".";
+    inputSendSymbol(sym, false); // tone was already played live
+  }
+
+  // =========================================================================
+  // MODE 2: RECEIVE (Decode)
+  // =========================================================================
+
+  function nextReceiveTarget(forcedChar = null) {
+    runtime.recvAnswered = false;
+    dom.recvInput.value = "";
+    dom.recvTape.textContent = "";
+    dom.recvFeedback.textContent = "";
+    dom.recvFeedback.className = "feedback-banner";
+
+    if (forcedChar && MORSE_MAP[forcedChar]) {
+      runtime.recvScope = "letters";
+      updateSegmented("[data-recv-scope]", "recvScope", "letters");
+      runtime.recvTarget = forcedChar;
+    } else if (runtime.recvScope === "letters") {
+      runtime.recvTarget = pickAdaptiveChar(
+        persisted.activePool,
+        persisted.stats,
+        "receive",
+        runtime.recvTarget
+      );
+    } else {
+      runtime.recvTarget = pickWord(COMMON_WORDS, persisted.activePool, runtime.recvTarget);
+    }
+
+    dom.recvPromptLabel.textContent =
+      runtime.recvScope === "letters"
+        ? "Listen or watch & type the letter"
+        : "Listen or watch & type the word";
+    dom.recvInput.placeholder =
+      runtime.recvScope === "letters" ? "Type 1 letter…" : "Type word & press Enter…";
+
+    dom.recvStreak.textContent = String(runtime.recvStreak);
+    dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
+
+    if (runtime.mode === "receive") {
+      playReceiveCurrent();
+      dom.recvInput.focus();
+    }
+  }
+
+  function playReceiveCurrent(speedOffset = 0) {
+    const wpm = Math.max(7, persisted.wpm + speedOffset);
+    dom.recvTape.textContent = "";
+    let tapeChunks = [];
+    let currentChunk = "";
+
+    audio.playSequence(runtime.recvTarget, {
+      wpm,
+      farnsworthMultiplier: runtime.recvScope === "words" ? 1.85 : 1.3,
+      sound: runtime.recvCueSound,
+      loop: false,
+      onLetterStart: (_ch, idx) => {
+        if (idx > 0 && currentChunk) {
+          tapeChunks.push(currentChunk);
+          currentChunk = "";
+        }
+      },
+      onSignal: (isOn, sym) => {
+        if (runtime.recvCueLight) {
+          dom.recvBeacon.classList.toggle("is-lit", isOn);
+        } else {
+          dom.recvBeacon.classList.remove("is-lit");
+        }
+        if (isOn && sym && runtime.recvCueDots) {
+          currentChunk += sym === "." ? "·" : "−";
+          dom.recvTape.textContent = [...tapeChunks, currentChunk].join("  ");
+        }
+      },
+    });
+  }
+
+  function checkReceiveAnswer() {
+    if (runtime.recvAnswered) {
+      nextReceiveTarget();
+      return;
+    }
+    const guess = dom.recvInput.value.trim().toUpperCase();
+    if (!guess) return;
+
+    const target = runtime.recvTarget.toUpperCase();
+    const breakdown = target
+      .split("")
+      .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+      .join(" ");
+
+    runtime.recvTotal += 1;
+
+    if (guess === target) {
+      runtime.recvAnswered = true;
+      runtime.recvHits += 1;
+      runtime.recvStreak += 1;
+      target.split("").forEach((c) => recordResult(c, "receive", true));
+      flashStage(dom.recvStage, "ok");
+      audio.playFeedback("ok");
+      dom.recvFeedback.textContent = `Correct! ${breakdown}`;
+      dom.recvFeedback.className = "feedback-banner is-ok";
+      dom.recvStreak.textContent = String(runtime.recvStreak);
+      dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
+      setTimeout(() => nextReceiveTarget(), 620);
+    } else {
+      runtime.recvStreak = 0;
+      target.split("").forEach((c) => recordResult(c, "receive", false));
+      flashStage(dom.recvStage, "err");
+      audio.playFeedback("err");
+      dom.recvFeedback.textContent = `You typed "${guess}" — listen again or click Reveal`;
+      dom.recvFeedback.className = "feedback-banner is-err";
+      dom.recvStreak.textContent = "0";
+      dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
+      dom.recvInput.select();
+    }
+  }
+
+  function renderReceiveAlphaGrid() {
+    const chars = persisted.activePool;
+    dom.recvAlphaGrid.innerHTML = chars
+      .map(
+        (ch) =>
+          `<button class="alpha-key" type="button" data-alpha="${ch}">${ch}</button>`
+      )
+      .join("");
+  }
+
+  // =========================================================================
+  // MODE 3: BLINKING LIGHT (KTANE-Style Visual Lamp Simulator)
+  // =========================================================================
+
+  function pickLampTarget() {
+    if (runtime.lampBank === "ktane") {
+      return pickWord(KTANE_WORDS, ALL_LETTERS, runtime.lampTarget);
+    }
+    if (runtime.lampBank === "common") {
+      return pickWord(COMMON_WORDS, persisted.activePool, runtime.lampTarget);
+    }
+    return pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", runtime.lampTarget);
+  }
+
+  function nextLampSignal() {
+    runtime.lampTarget = pickLampTarget();
+    runtime.lampHintCount = 0;
+    runtime.lampTapeChunks = [];
+    dom.lampAnswer.value = "";
+    dom.lampNotes.value = "";
+    dom.lampFeedback.textContent = "";
+    dom.lampFeedback.className = "feedback-banner";
+    updateLampTapeDisplay();
+
+    dom.lampAnswer.placeholder =
+      runtime.lampBank === "letters" ? "Type decoded letter…" : "Type decoded word…";
+
+    if (runtime.mode === "lamp") {
+      startLampLoop();
+      dom.lampAnswer.focus();
+    }
+  }
+
+  function updateLampTapeDisplay(text = "") {
+    if (!runtime.lampShowTape) {
+      dom.lampTape.textContent = "Live tape hidden (authentic KTANE mode)";
+      dom.lampTape.classList.add("is-hidden");
+      return;
+    }
+    dom.lampTape.classList.remove("is-hidden");
+    dom.lampTape.textContent = text || "Watching signal…";
+  }
+
+  function startLampLoop() {
+    runtime.lampRunning = true;
+    dom.btnLampToggle.textContent = "Pause Lamp";
+
+    let currentLetterBuf = "";
+    runtime.lampTapeChunks = [];
+
+    audio.playSequence(runtime.lampTarget, {
+      wpm: runtime.lampWpm,
+      farnsworthMultiplier: 1.5, // clear inter-letter pause like KTANE
+      sound: runtime.lampAudio,
+      loop: true,
+      loopPauseUnits: 12, // unmistakable long dark pause between word loops
+      onLoopRestart: () => {
+        currentLetterBuf = "";
+        runtime.lampTapeChunks = [];
+        if (runtime.lampShowTape) {
+          updateLampTapeDisplay("· · ·");
+        }
+        if (runtime.lampShowLoopInd) {
+          dom.lampLoopLed.classList.add("is-pulse");
+          dom.lampLoopText.textContent = "New Cycle";
+          setTimeout(() => {
+            dom.lampLoopLed.classList.remove("is-pulse");
+            dom.lampLoopText.textContent = "Transmitting";
+          }, 420);
+        } else {
+          dom.lampLoopLed.classList.remove("is-pulse");
+          dom.lampLoopText.textContent = "Loop Hidden";
+        }
+      },
+      onLetterStart: (_ch, idx) => {
+        if (idx > 0 && currentLetterBuf) {
+          runtime.lampTapeChunks.push(currentLetterBuf);
+          currentLetterBuf = "";
+        }
+      },
+      onSignal: (isOn, sym) => {
+        dom.ktaneBulb.classList.toggle("is-lit", isOn);
+        if (isOn && sym && runtime.lampShowTape) {
+          currentLetterBuf += sym === "." ? "·" : "−";
+          updateLampTapeDisplay([...runtime.lampTapeChunks, currentLetterBuf].join("  /  "));
+        }
+      },
+    });
+  }
+
+  function stopLampLoop() {
+    runtime.lampRunning = false;
+    audio.stopAll();
+    dom.ktaneBulb.classList.remove("is-lit");
+    dom.lampLoopLed.classList.remove("is-pulse");
+    dom.lampLoopText.textContent = "Paused";
+    dom.btnLampToggle.textContent = "Resume Lamp";
+  }
+
+  function checkLampAnswer() {
+    const guess = dom.lampAnswer.value.trim().toUpperCase();
+    if (!guess) return;
+
+    const target = runtime.lampTarget.toUpperCase();
+    const breakdown = target
+      .split("")
+      .map((c) => `${c} ${formatMorseDisplay(MORSE_MAP[c])}`)
+      .join("  ·  ");
+
+    if (guess === target) {
+      persisted.lampSolved += 1;
+      savePersisted();
+      dom.lampSolved.textContent = String(persisted.lampSolved);
+      target.split("").forEach((c) => recordResult(c, "receive", true));
+      flashStage(dom.lampStage, "ok");
+      audio.playFeedback("ok");
+      dom.lampFeedback.textContent = `Decoded "${target}"! (${breakdown})`;
+      dom.lampFeedback.className = "feedback-banner is-ok";
+      stopLampLoop();
+      setTimeout(() => nextLampSignal(), 1100);
+    } else {
+      flashStage(dom.lampStage, "err");
+      audio.playFeedback("err");
+      dom.lampFeedback.textContent = `"${guess}" isn't it — keep watching the cycle or reveal a letter.`;
+      dom.lampFeedback.className = "feedback-banner is-err";
+      dom.lampAnswer.select();
+    }
+  }
+
+  // =========================================================================
+  // Mastery Strip, Settings Modal & Reference Chart
+  // =========================================================================
+
+  function renderMasteryStrip() {
+    const chars = persisted.includeNumbers
+      ? [...ALL_LETTERS, ...ALL_NUMBERS]
+      : [...ALL_LETTERS];
+    const poolSet = new Set(persisted.activePool);
+
+    dom.masteryTitle.textContent = `Active Pool Mastery (${persisted.activePool.length} ${
+      persisted.includeNumbers ? "Characters" : "Letters"
+    })`;
+
+    dom.masteryGrid.innerHTML = chars
+      .map((ch) => {
+        const active = poolSet.has(ch);
+        const score = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
+        return `
+          <button
+            class="mastery-cell ${active ? "" : "is-inactive"}"
+            type="button"
+            data-drill-char="${ch}"
+            title="${ch} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
+          >
+            <span>${ch}</span>
+            <span class="mastery-bar"><span class="mastery-bar-fill" style="width:${score}%"></span></span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function renderPoolPicker() {
+    const chars = persisted.includeNumbers
+      ? [...ALL_LETTERS, ...ALL_NUMBERS]
+      : [...ALL_LETTERS];
+    const poolSet = new Set(persisted.activePool);
+
+    dom.poolPickerGrid.innerHTML = chars
+      .map(
+        (ch) => `
+          <button
+            class="pool-char-btn ${poolSet.has(ch) ? "is-selected" : ""}"
+            type="button"
+            data-pool-char="${ch}"
+          >${ch}</button>
+        `
+      )
+      .join("");
+  }
+
+  function renderReferenceChart() {
+    const buildItems = (list) =>
+      list
+        .map(
+          (ch) => `
+            <button class="ref-item" type="button" data-ref-char="${ch}">
+              <span class="ref-char">${ch}</span>
+              <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
+            </button>
+          `
+        )
+        .join("");
+
+    dom.refLettersGrid.innerHTML = buildItems(ALL_LETTERS);
+    dom.refNumbersGrid.innerHTML = buildItems(ALL_NUMBERS);
+  }
+
+  function updateSegmented(selector, dataKey, activeVal) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset[dataKey] === String(activeVal));
+    });
+  }
+
+  // =========================================================================
+  // Event Wiring
+  // =========================================================================
+
+  function wireEvents() {
+    // Mode tabs
+    dom.tabs.forEach((tab) => {
+      tab.addEventListener("click", () => switchMode(tab.dataset.mode));
+    });
+
+    // Header actions
+    dom.btnMute.addEventListener("click", () => {
+      persisted.muted = !persisted.muted;
+      savePersisted();
+      syncAudioSettings();
+    });
+
+    dom.btnSettings.addEventListener("click", () => {
+      audio.stopAll();
+      dom.sliderWpm.value = String(persisted.wpm);
+      dom.valWpm.textContent = `${persisted.wpm} WPM`;
+      dom.sliderPitch.value = String(persisted.pitch);
+      dom.valPitch.textContent = `${persisted.pitch} Hz`;
+      dom.chkNumbers.checked = persisted.includeNumbers;
+      renderPoolPicker();
+      dom.modalSettings.classList.add("is-open");
+    });
+
+    dom.btnCloseSettings.addEventListener("click", () => {
+      dom.modalSettings.classList.remove("is-open");
+      if (runtime.mode === "lamp" && runtime.lampRunning) startLampLoop();
+    });
+
+    dom.btnReference.addEventListener("click", () => {
+      dom.modalReference.classList.add("is-open");
+    });
+
+    dom.btnCloseReference.addEventListener("click", () => {
+      dom.modalReference.classList.remove("is-open");
+    });
+
+    [dom.modalSettings, dom.modalReference].forEach((backdrop) => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) backdrop.classList.remove("is-open");
+      });
+    });
+
+    // Reference chart click-to-play
+    dom.modalReference.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ref-char]");
+      if (!btn) return;
+      audio.playSequence(btn.dataset.refChar, { wpm: persisted.wpm, sound: true });
+    });
+
+    // Settings controls
+    dom.sliderWpm.addEventListener("input", () => {
+      persisted.wpm = Number(dom.sliderWpm.value);
+      dom.valWpm.textContent = `${persisted.wpm} WPM`;
+      savePersisted();
+    });
+
+    dom.sliderPitch.addEventListener("input", () => {
+      persisted.pitch = Number(dom.sliderPitch.value);
+      dom.valPitch.textContent = `${persisted.pitch} Hz`;
+      savePersisted();
+      syncAudioSettings();
+      audio.playToneBurst(90);
+    });
+
+    dom.chkNumbers.addEventListener("change", () => {
+      persisted.includeNumbers = dom.chkNumbers.checked;
+      if (persisted.includeNumbers) {
+        const set = new Set([...persisted.activePool, ...ALL_NUMBERS]);
+        persisted.activePool = [...set];
+      } else {
+        persisted.activePool = persisted.activePool.filter((c) => !ALL_NUMBERS.includes(c));
+        if (persisted.activePool.length === 0) persisted.activePool = [...ALL_LETTERS];
+      }
+      savePersisted();
+      renderPoolPicker();
+      renderMasteryStrip();
+      renderReceiveAlphaGrid();
+    });
+
+    // Pool presets
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = POOL_PRESETS[btn.dataset.preset];
+        if (!preset) return;
+        persisted.activePool = [...preset.chars];
+        if (persisted.includeNumbers && btn.dataset.preset === "all_letters") {
+          persisted.activePool = [...ALL_LETTERS, ...ALL_NUMBERS];
+        }
+        savePersisted();
+        renderPoolPicker();
+        renderMasteryStrip();
+        renderReceiveAlphaGrid();
+        nextSendTarget();
+      });
+    });
+
+    // Individual character pool toggle
+    dom.poolPickerGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pool-char]");
+      if (!btn) return;
+      const ch = btn.dataset.poolChar;
+      const idx = persisted.activePool.indexOf(ch);
+      if (idx >= 0) {
+        if (persisted.activePool.length <= 1) return; // keep at least 1 active
+        persisted.activePool.splice(idx, 1);
+      } else {
+        persisted.activePool.push(ch);
+      }
+      savePersisted();
+      renderPoolPicker();
+      renderMasteryStrip();
+      renderReceiveAlphaGrid();
+    });
+
+    // Safe two-click Reset Progress
+    dom.btnResetProgress.addEventListener("click", () => {
+      if (!runtime.resetArmed) {
+        runtime.resetArmed = true;
+        dom.btnResetProgress.textContent = "Click Again to Confirm Reset";
+        runtime.resetTimer = setTimeout(() => {
+          runtime.resetArmed = false;
+          dom.btnResetProgress.textContent = "Reset Progress";
+        }, 4000);
+        return;
+      }
+
+      clearTimeout(runtime.resetTimer);
+      runtime.resetArmed = false;
+      dom.btnResetProgress.textContent = "Reset Progress";
+
+      persisted = createDefaultPersisted();
+      savePersisted();
+      syncAudioSettings();
+
+      runtime.sendStreak = 0;
+      runtime.sendHits = 0;
+      runtime.sendTotal = 0;
+      runtime.recvStreak = 0;
+      runtime.recvHits = 0;
+      runtime.recvTotal = 0;
+      dom.lampSolved.textContent = "0";
+
+      dom.sliderWpm.value = String(persisted.wpm);
+      dom.valWpm.textContent = `${persisted.wpm} WPM`;
+      dom.sliderPitch.value = String(persisted.pitch);
+      dom.valPitch.textContent = `${persisted.pitch} Hz`;
+      dom.chkNumbers.checked = false;
+
+      renderPoolPicker();
+      renderMasteryStrip();
+      renderReceiveAlphaGrid();
+      nextSendTarget();
+      dom.modalSettings.classList.remove("is-open");
+    });
+
+    // Mastery strip click-to-practice
+    dom.masteryGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-drill-char]");
+      if (!btn) return;
+      const ch = btn.dataset.drillChar;
+      if (runtime.mode === "receive") {
+        nextReceiveTarget(ch);
+      } else {
+        if (runtime.mode !== "send") switchMode("send");
+        nextSendTarget(ch);
+      }
+    });
+
+    // ---- SEND MODE EVENTS ----
+    document.querySelectorAll("[data-send-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runtime.sendScope = btn.dataset.sendScope;
+        updateSegmented("[data-send-scope]", "sendScope", runtime.sendScope);
+        nextSendTarget();
+      });
+    });
+
+    document.querySelectorAll("[data-hint-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        persisted.hintMode = btn.dataset.hintMode;
+        savePersisted();
+        updateSegmented("[data-hint-mode]", "hintMode", persisted.hintMode);
+        renderSendPrompt();
+      });
+    });
+
+    document.querySelectorAll("[data-keyer]").forEach((btn) => {
+      btn.addEventListener("click", () => applyKeyerStyle(btn.dataset.keyer));
+    });
+
+    dom.btnDot.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      inputSendSymbol(".");
+    });
+
+    dom.btnDash.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      inputSendSymbol("-");
+    });
+
+    dom.btnTelegraph.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      startTelegraphPress();
+    });
+    window.addEventListener("pointerup", () => {
+      if (runtime.keyIsDown) endTelegraphPress();
+    });
+
+    dom.btnSendClear.addEventListener("click", () => {
+      runtime.sendBuffer = "";
+      renderSendBuffer();
+    });
+
+    dom.btnSendReveal.addEventListener("click", () => {
+      dom.sendHint.classList.add("is-visible");
+      audio.playSequence(getCurrentSendChar(), { wpm: persisted.wpm, sound: true });
+    });
+
+    dom.btnSendSkip.addEventListener("click", () => nextSendTarget());
+
+    // ---- RECEIVE MODE EVENTS ----
+    document.querySelectorAll("[data-recv-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runtime.recvScope = btn.dataset.recvScope;
+        updateSegmented("[data-recv-scope]", "recvScope", runtime.recvScope);
+        nextReceiveTarget();
+      });
+    });
+
+    dom.recvCueSound.addEventListener("click", () => {
+      runtime.recvCueSound = !runtime.recvCueSound;
+      dom.recvCueSound.classList.toggle("is-on", runtime.recvCueSound);
+    });
+
+    dom.recvCueLight.addEventListener("click", () => {
+      runtime.recvCueLight = !runtime.recvCueLight;
+      dom.recvCueLight.classList.toggle("is-on", runtime.recvCueLight);
+    });
+
+    dom.recvCueDots.addEventListener("click", () => {
+      runtime.recvCueDots = !runtime.recvCueDots;
+      dom.recvCueDots.classList.toggle("is-on", runtime.recvCueDots);
+      if (runtime.recvCueDots) playReceiveCurrent();
+      else dom.recvTape.textContent = "";
+    });
+
+    dom.btnRecvCheck.addEventListener("click", () => checkReceiveAnswer());
+    dom.btnRecvReplay.addEventListener("click", () => playReceiveCurrent(0));
+    dom.btnRecvSlower.addEventListener("click", () => playReceiveCurrent(-5));
+    dom.btnRecvNext.addEventListener("click", () => nextReceiveTarget());
+
+    dom.btnRecvReveal.addEventListener("click", () => {
+      const target = runtime.recvTarget;
+      const breakdown = target
+        .split("")
+        .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+        .join(" ");
+      dom.recvFeedback.textContent = `Answer: ${breakdown}`;
+      dom.recvFeedback.className = "feedback-banner";
+      dom.recvInput.value = target;
+      runtime.recvAnswered = true;
+    });
+
+    dom.recvInput.addEventListener("input", () => {
+      if (runtime.recvScope === "letters" && dom.recvInput.value.trim().length >= 1) {
+        checkReceiveAnswer();
+      }
+    });
+
+    dom.recvInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        checkReceiveAnswer();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        playReceiveCurrent(0);
+      }
+    });
+
+    dom.recvAlphaGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-alpha]");
+      if (!btn) return;
+      const ch = btn.dataset.alpha;
+      if (runtime.recvScope === "letters") {
+        dom.recvInput.value = ch;
+        checkReceiveAnswer();
+      } else {
+        dom.recvInput.value += ch;
+        dom.recvInput.focus();
+      }
+    });
+
+    // ---- BLINKING LIGHT (KTANE) MODE EVENTS ----
+    document.querySelectorAll("[data-lamp-bank]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runtime.lampBank = btn.dataset.lampBank;
+        updateSegmented("[data-lamp-bank]", "lampBank", runtime.lampBank);
+        nextLampSignal();
+      });
+    });
+
+    document.querySelectorAll("[data-lamp-wpm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runtime.lampWpm = Number(btn.dataset.lampWpm);
+        updateSegmented("[data-lamp-wpm]", "lampWpm", runtime.lampWpm);
+        if (runtime.lampRunning) startLampLoop();
+      });
+    });
+
+    dom.lampOptLoopInd.addEventListener("click", () => {
+      runtime.lampShowLoopInd = !runtime.lampShowLoopInd;
+      dom.lampOptLoopInd.classList.toggle("is-on", runtime.lampShowLoopInd);
+      if (!runtime.lampShowLoopInd) {
+        dom.lampLoopLed.classList.remove("is-pulse");
+        dom.lampLoopText.textContent = "Loop Hidden";
+      }
+    });
+
+    dom.lampOptTape.addEventListener("click", () => {
+      runtime.lampShowTape = !runtime.lampShowTape;
+      dom.lampOptTape.classList.toggle("is-on", runtime.lampShowTape);
+      updateLampTapeDisplay();
+    });
+
+    dom.lampOptAudio.addEventListener("click", () => {
+      runtime.lampAudio = !runtime.lampAudio;
+      dom.lampOptAudio.classList.toggle("is-on", runtime.lampAudio);
+      if (runtime.lampRunning) startLampLoop();
+    });
+
+    dom.btnLampCheck.addEventListener("click", () => checkLampAnswer());
+
+    dom.lampAnswer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        checkLampAnswer();
+      }
+    });
+
+    dom.btnLampNotesClear.addEventListener("click", () => {
+      dom.lampNotes.value = "";
+      dom.lampNotes.focus();
+    });
+
+    dom.btnLampToggle.addEventListener("click", () => {
+      if (runtime.lampRunning) stopLampLoop();
+      else startLampLoop();
+    });
+
+    dom.btnLampRestart.addEventListener("click", () => startLampLoop());
+
+    dom.btnLampHint.addEventListener("click", () => {
+      runtime.lampHintCount = Math.min(runtime.lampTarget.length, runtime.lampHintCount + 1);
+      const masked = runtime.lampTarget
+        .split("")
+        .map((ch, idx) => (idx < runtime.lampHintCount ? ch : "_"))
+        .join(" ");
+      dom.lampFeedback.textContent = `Hint: ${masked}`;
+      dom.lampFeedback.className = "feedback-banner";
+    });
+
+    dom.btnLampReveal.addEventListener("click", () => {
+      const target = runtime.lampTarget;
+      const breakdown = target
+        .split("")
+        .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+        .join("  ");
+      dom.lampFeedback.textContent = `Word: ${target} — ${breakdown}`;
+      dom.lampFeedback.className = "feedback-banner";
+    });
+
+    dom.btnLampNext.addEventListener("click", () => nextLampSignal());
+
+    // ---- GLOBAL KEYBOARD SHORTCUTS ----
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isModalOpen()) {
+        dom.modalSettings.classList.remove("is-open");
+        dom.modalReference.classList.remove("is-open");
+        return;
+      }
+
+      if (isModalOpen()) return;
+      const tag = document.activeElement?.tagName;
+      const inInput = tag === "INPUT" || tag === "TEXTAREA";
+
+      if (runtime.mode === "send" && !inInput) {
+        if (persisted.keyerStyle === "single" && e.code === "Space") {
+          e.preventDefault();
+          if (!e.repeat) startTelegraphPress();
+          return;
+        }
+        if (persisted.keyerStyle === "dual") {
+          const k = e.key.toLowerCase();
+          if (k === "j" || k === "z" || e.key === "ArrowLeft" || e.key === ".") {
+            e.preventDefault();
+            dom.btnDot.classList.add("is-pressed");
+            inputSendSymbol(".");
+            setTimeout(() => dom.btnDot.classList.remove("is-pressed"), 110);
+          } else if (k === "k" || k === "x" || e.key === "ArrowRight" || e.key === "-") {
+            e.preventDefault();
+            dom.btnDash.classList.add("is-pressed");
+            inputSendSymbol("-");
+            setTimeout(() => dom.btnDash.classList.remove("is-pressed"), 110);
+          }
+        }
+        if (e.key === "Backspace") {
+          e.preventDefault();
+          runtime.sendBuffer = runtime.sendBuffer.slice(0, -1);
+          renderSendBuffer();
+        }
+      } else if (runtime.mode === "receive" && !inInput) {
+        if (e.code === "Space") {
+          e.preventDefault();
+          playReceiveCurrent(0);
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (
+        runtime.mode === "send" &&
+        persisted.keyerStyle === "single" &&
+        e.code === "Space"
+      ) {
+        e.preventDefault();
+        endTelegraphPress();
+      }
+    });
+  }
+
+  // =========================================================================
+  // Initialize
+  // =========================================================================
+
+  function init() {
+    syncAudioSettings();
+    applyKeyerStyle(persisted.keyerStyle);
+    updateSegmented("[data-hint-mode]", "hintMode", persisted.hintMode);
+    dom.lampSolved.textContent = String(persisted.lampSolved);
+
+    renderReferenceChart();
+    renderMasteryStrip();
+    renderReceiveAlphaGrid();
+    wireEvents();
+
+    // Pick initial targets
+    nextSendTarget();
+    runtime.recvTarget = pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", null);
+    runtime.lampTarget = pickLampTarget();
+  }
+
+  init();
+})();
