@@ -195,7 +195,7 @@
           <div id="recv-image-hint" class="recv-image-hint" hidden aria-label="Visual mnemonic hint"></div>
         </div>
 
-        <div class="decode-input-row">
+        <div id="recv-input-row" class="decode-input-row" hidden>
           <input
             id="recv-input"
             class="decode-input"
@@ -203,8 +203,8 @@
             autocomplete="off"
             autocapitalize="characters"
             spellcheck="false"
-            placeholder="Type answer…"
-            aria-label="Decoded letter or word"
+            placeholder="Type word & press Enter…"
+            aria-label="Decoded word"
           />
           <button id="btn-recv-check" class="primary-btn" type="button">Check</button>
         </div>
@@ -488,6 +488,6 @@
   <script src="morse-data.js?v=5"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

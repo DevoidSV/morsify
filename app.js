@@ -174,6 +174,7 @@
     recvBeacon: $("recv-beacon"),
     recvTape: $("recv-tape"),
     recvImageHint: $("recv-image-hint"),
+    recvInputRow: $("recv-input-row"),
     recvInput: $("recv-input"),
     recvFeedback: $("recv-feedback"),
     recvStreak: $("recv-streak"),
@@ -384,12 +385,11 @@
     if (newMode === "send") {
       renderSendPrompt();
     } else if (newMode === "receive") {
+      dom.recvInputRow.hidden = runtime.recvScope === "letters";
       renderReceiveAlphaGrid();
       playReceiveCurrent();
-      setTimeout(() => dom.recvInput.focus(), 60);
     } else if (newMode === "lamp") {
       startLampLoop();
-      setTimeout(() => dom.lampAnswer.focus(), 60);
     }
   }
 
@@ -646,19 +646,18 @@
       runtime.recvTarget = pickWord(COMMON_WORDS, persisted.activePool, runtime.recvTarget);
     }
 
+    dom.recvInputRow.hidden = runtime.recvScope === "letters";
     dom.recvPromptLabel.textContent =
       runtime.recvScope === "letters"
-        ? "Listen or watch & type the letter"
+        ? "Press a key or tap the letter below"
         : "Listen or watch & type the word";
-    dom.recvInput.placeholder =
-      runtime.recvScope === "letters" ? "Type 1 letter…" : "Type word & press Enter…";
+    dom.recvInput.placeholder = "Type word & press Enter…";
 
     dom.recvStreak.textContent = String(runtime.recvStreak);
     dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
 
     if (runtime.mode === "receive") {
       playReceiveCurrent();
-      dom.recvInput.focus();
     }
   }
 
@@ -693,12 +692,14 @@
     });
   }
 
-  function checkReceiveAnswer() {
+  function checkReceiveAnswer(directGuess = null) {
     if (runtime.recvAnswered) {
       nextReceiveTarget();
       return;
     }
-    const guess = dom.recvInput.value.trim().toUpperCase();
+    const guess = (directGuess !== null ? directGuess : dom.recvInput.value)
+      .trim()
+      .toUpperCase();
     if (!guess) return;
 
     const target = runtime.recvTarget.toUpperCase();
@@ -730,11 +731,13 @@
       target.split("").forEach((c) => recordResult(c, "receive", false));
       flashStage(dom.recvStage, "err");
       audio.playFeedback("err");
-      dom.recvFeedback.textContent = `You typed "${guess}" — listen again or click Reveal`;
+      dom.recvFeedback.textContent = `Not "${guess}" — listen again or tap Reveal`;
       dom.recvFeedback.className = "feedback-banner is-err";
       dom.recvStreak.textContent = "0";
       dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
-      dom.recvInput.select();
+      if (runtime.recvScope === "words") {
+        dom.recvInput.select();
+      }
     }
   }
 
@@ -1291,7 +1294,6 @@
       });
       dom.recvImageHint.innerHTML = items.join("");
       dom.recvImageHint.hidden = false;
-      dom.recvInput.focus();
     });
 
     dom.btnRecvReveal.addEventListener("click", () => {
@@ -1307,14 +1309,10 @@
           .join(" ") + mnemonicWord;
       dom.recvFeedback.textContent = `Answer: ${breakdown}`;
       dom.recvFeedback.className = "feedback-banner";
-      dom.recvInput.value = target;
-      runtime.recvAnswered = true;
-    });
-
-    dom.recvInput.addEventListener("input", () => {
-      if (runtime.recvScope === "letters" && dom.recvInput.value.trim().length >= 1) {
-        checkReceiveAnswer();
+      if (runtime.recvScope === "words") {
+        dom.recvInput.value = target;
       }
+      runtime.recvAnswered = true;
     });
 
     dom.recvInput.addEventListener("keydown", (e) => {
@@ -1332,11 +1330,9 @@
       if (!btn) return;
       const ch = btn.dataset.alpha;
       if (runtime.recvScope === "letters") {
-        dom.recvInput.value = ch;
-        checkReceiveAnswer();
+        checkReceiveAnswer(ch);
       } else {
         dom.recvInput.value += ch;
-        dom.recvInput.focus();
       }
     });
 
@@ -1469,6 +1465,25 @@
         if (e.code === "Space") {
           e.preventDefault();
           playReceiveCurrent(0);
+          return;
+        }
+        if (e.key === "Enter" && runtime.recvAnswered) {
+          e.preventDefault();
+          nextReceiveTarget();
+          return;
+        }
+        if (
+          runtime.recvScope === "letters" &&
+          e.key.length === 1 &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey
+        ) {
+          const ch = e.key.toUpperCase();
+          if (MORSE_MAP[ch]) {
+            e.preventDefault();
+            checkReceiveAnswer(ch);
+          }
         }
       }
     });
