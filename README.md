@@ -23,3 +23,7 @@ python3 -m http.server 8000
 ```
 
 Then visit `http://localhost:8000`.
+
+## Credits & Attribution
+
+The A–Z visual mnemonic illustrations in `assets/mnemonics/` are adapted from [googlecreativelab/morse-learn](https://github.com/googlecreativelab/morse-learn) (created by Tania Finlayson, Use All Five, and Google Creative Lab), licensed under the **Apache License 2.0**, trimmed and recolored in alabaster & amber for Morsify's dark theme.

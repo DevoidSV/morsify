@@ -490,9 +490,10 @@ select:focus-visible {
   pointer-events: auto;
 }
 
-.mnemonic-svg {
-  width: 118px;
-  height: 48px;
+.mnemonic-img {
+  width: 108px;
+  height: 64px;
+  object-fit: contain;
   flex-shrink: 0;
   display: block;
 }
@@ -1341,9 +1342,11 @@ select:focus-visible {
   color: var(--text-secondary);
 }
 
-.ref-item .mnemonic-svg {
+.ref-item .mnemonic-img {
   width: 100%;
-  height: 42px;
+  height: 74px;
+  object-fit: contain;
+  margin: 0.15rem 0;
 }
 
 /* Mobile Morse Keyboard Setup Guide */

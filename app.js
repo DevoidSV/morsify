@@ -440,7 +440,7 @@
     const mnemonic = window.MorseMnemonics?.[ch];
     if (mnemonic) {
       dom.sendHint.innerHTML = `
-        ${mnemonic.svg}
+        <img class="mnemonic-img" src="${mnemonic.img}" alt="${mnemonic.word} Morse mnemonic" />
         <div class="mnemonic-meta">
           <span class="mnemonic-word">${mnemonic.word}</span>
           <span class="mnemonic-code">${formatMorseDisplay(expectedCode)}</span>
@@ -915,7 +915,7 @@
                   <span class="ref-char">${ch}</span>
                   <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
                 </div>
-                ${mnemonic.svg}
+                <img class="mnemonic-img" src="${mnemonic.img}" alt="${mnemonic.word} Morse mnemonic" loading="lazy" />
                 <span class="ref-mnemonic-word">${mnemonic.word}</span>
               </button>
             `;
