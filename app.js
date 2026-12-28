@@ -224,6 +224,13 @@
     btnCloseReference: $("btn-close-reference"),
     refLettersGrid: $("ref-letters-grid"),
     refNumbersGrid: $("ref-numbers-grid"),
+
+    modalKeyboardGuide: $("modal-keyboard-guide"),
+    btnCloseGuide: $("btn-close-guide"),
+    btnKeyboardGuideSend: $("btn-keyboard-guide-send"),
+    btnKeyboardGuideSettings: $("btn-keyboard-guide-settings"),
+    guideStepsAndroid: $("guide-steps-android"),
+    guideStepsIos: $("guide-steps-ios"),
   };
 
   // =========================================================================
@@ -309,8 +316,28 @@
   function isModalOpen() {
     return (
       dom.modalSettings.classList.contains("is-open") ||
-      dom.modalReference.classList.contains("is-open")
+      dom.modalReference.classList.contains("is-open") ||
+      dom.modalKeyboardGuide.classList.contains("is-open")
     );
+  }
+
+  function setGuideOs(os) {
+    const isIos = os === "ios";
+    dom.guideStepsAndroid.hidden = isIos;
+    dom.guideStepsIos.hidden = !isIos;
+    document.querySelectorAll("[data-guide-os]").forEach((btn) => {
+      const active = btn.dataset.guideOs === os;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  function openKeyboardGuide() {
+    setVolumePopoverOpen(false);
+    dom.modalSettings.classList.remove("is-open");
+    const isIosDevice = /iPad|iPhone|iPod/i.test(navigator.userAgent || "");
+    setGuideOs(isIosDevice ? "ios" : "android");
+    dom.modalKeyboardGuide.classList.add("is-open");
   }
 
   // =========================================================================
@@ -981,7 +1008,17 @@
       dom.modalReference.classList.remove("is-open");
     });
 
-    [dom.modalSettings, dom.modalReference].forEach((backdrop) => {
+    dom.btnKeyboardGuideSend.addEventListener("click", () => openKeyboardGuide());
+    dom.btnKeyboardGuideSettings.addEventListener("click", () => openKeyboardGuide());
+    dom.btnCloseGuide.addEventListener("click", () => {
+      dom.modalKeyboardGuide.classList.remove("is-open");
+    });
+
+    document.querySelectorAll("[data-guide-os]").forEach((btn) => {
+      btn.addEventListener("click", () => setGuideOs(btn.dataset.guideOs));
+    });
+
+    [dom.modalSettings, dom.modalReference, dom.modalKeyboardGuide].forEach((backdrop) => {
       backdrop.addEventListener("click", (e) => {
         if (e.target === backdrop) backdrop.classList.remove("is-open");
       });
@@ -1346,6 +1383,7 @@
         if (isModalOpen()) {
           dom.modalSettings.classList.remove("is-open");
           dom.modalReference.classList.remove("is-open");
+          dom.modalKeyboardGuide.classList.remove("is-open");
           return;
         }
       }

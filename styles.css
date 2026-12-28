@@ -1346,6 +1346,88 @@ select:focus-visible {
   height: 42px;
 }
 
+/* Mobile Morse Keyboard Setup Guide */
+.guide-link-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: color var(--transition-fast);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.guide-link-btn:hover {
+  color: var(--amber-bright);
+}
+
+.guide-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.guide-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.guide-steps li::marker {
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.guide-steps em {
+  color: var(--text-secondary);
+  font-style: normal;
+}
+
+.guide-tip-box {
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.guide-tip-box strong {
+  color: var(--text-primary);
+}
+
+.guide-tip-box ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.guide-ext-link {
+  align-self: flex-start;
+  color: var(--amber-bright);
+  font-weight: 600;
+  text-decoration: none;
+  margin-top: 0.15rem;
+}
+
+.guide-ext-link:hover {
+  text-decoration: underline;
+}
+
 /* ==========================================================================
    Responsive Adjustments (Tablets & Mobile Phones)
    ========================================================================== */

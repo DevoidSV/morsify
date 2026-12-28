@@ -148,6 +148,10 @@
               <button id="btn-send-skip" class="subtle-btn" type="button">Skip</button>
             </div>
           </div>
+
+          <button id="btn-keyboard-guide-send" class="guide-link-btn" type="button">
+            On mobile? How to enable the system Morse keyboard →
+          </button>
         </div>
       </div>
     </section>
@@ -373,6 +377,17 @@
         </div>
 
         <div class="setting-group">
+          <h3 class="setting-group-title">Mobile Morse Keyboard</h3>
+          <div class="setting-row setting-row-inline">
+            <div>
+              <label>System Morse Keyboard</label>
+              <small>Step-by-step setup for Android &amp; iPhone (Gboard)</small>
+            </div>
+            <button id="btn-keyboard-guide-settings" class="subtle-btn" type="button">Setup Guide</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
           <h3 class="setting-group-title">Progress &amp; Reset</h3>
           <div class="danger-zone">
             <div>
@@ -406,6 +421,54 @@
         <div class="setting-group">
           <h3 class="setting-group-title">Numbers (0–9)</h3>
           <div id="ref-numbers-grid" class="ref-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       MOBILE MORSE KEYBOARD SETUP GUIDE MODAL
+       ================================================================== -->
+  <div id="modal-keyboard-guide" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="guide-title" class="modal-title">Enable Mobile Morse Keyboard</h2>
+        <button id="btn-close-guide" class="subtle-btn" type="button">Done</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0; font-size:0.88rem; color:var(--text-secondary);">
+          You can enable Google’s built-in Morse code keyboard in <strong>Gboard</strong> to type with dots and dashes anywhere on your phone, including inside Morsify’s answer fields.
+        </p>
+
+        <div class="segmented guide-tabs" role="tablist" aria-label="Mobile platform">
+          <button id="guide-tab-android" class="is-active" type="button" role="tab" aria-selected="true" data-guide-os="android">Android (Gboard)</button>
+          <button id="guide-tab-ios" type="button" role="tab" aria-selected="false" data-guide-os="ios">iPhone / iPad (iOS)</button>
+        </div>
+
+        <ol id="guide-steps-android" class="guide-steps">
+          <li>Install or open <strong>Gboard</strong> from the Google Play Store (pre-installed on most Android phones).</li>
+          <li>Open your phone’s <strong>Settings</strong> app and go to <strong>System → Keyboard → On-screen keyboard → Gboard</strong> <em>(or Languages &amp; input → Virtual keyboard → Gboard)</em>.</li>
+          <li>Tap <strong>Languages → English (US)</strong> <em>(or Add keyboard → English)</em>.</li>
+          <li>Swipe right through the keyboard layouts, tap <strong>Morse code</strong>, and tap <strong>Done</strong>.</li>
+          <li>Whenever your keyboard is open, tap the <strong>Globe</strong> icon (or press &amp; hold the spacebar) to switch to <strong>Morse code</strong>.</li>
+        </ol>
+
+        <ol id="guide-steps-ios" class="guide-steps" hidden>
+          <li>Install <strong>Gboard</strong> from the App Store, then enable it under <strong>Settings → General → Keyboard → Keyboards → Add New Keyboard → Gboard</strong>.</li>
+          <li>Open the <strong>Gboard</strong> app and tap <strong>Languages → Add Language</strong>. <em>(Gboard on iOS allows up to 3 languages—remove one first if needed.)</em></li>
+          <li>Scroll down and tap <strong>Morse code (US)</strong>.</li>
+          <li>Whenever your keyboard is open, touch and hold the <strong>Globe</strong> icon and select <strong>Morse code (US)</strong>.</li>
+        </ol>
+
+        <div class="guide-tip-box">
+          <strong>Tips for smoother practice:</strong>
+          <ul>
+            <li>In Gboard’s Morse settings, you can turn on <strong>Sound on keypress</strong> and adjust <strong>Character timeout</strong> to match your speed.</li>
+            <li>No setup required right now—Morsify’s built-in <strong>2 Buttons</strong> and <strong>Telegraph Key</strong> work directly in your mobile browser too.</li>
+          </ul>
+          <a class="guide-ext-link" href="https://support.google.com/gboard/answer/9011881" target="_blank" rel="noopener noreferrer">
+            Official Google Gboard Morse Help ↗
+          </a>
         </div>
       </div>
     </div>
