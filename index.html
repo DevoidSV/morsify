@@ -36,9 +36,34 @@
       </nav>
 
       <div class="header-actions">
-        <button id="btn-mute" class="icon-btn" type="button" title="Toggle audio sidetone">
-          <span id="mute-label">Sound On</span>
-        </button>
+        <div class="volume-control" id="volume-control">
+          <button
+            id="btn-volume"
+            class="icon-btn is-active"
+            type="button"
+            aria-expanded="false"
+            aria-controls="volume-popover"
+            title="Adjust volume or mute"
+          >
+            <svg class="vol-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path id="vol-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path id="vol-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              <line id="vol-mute-x1" x1="22" y1="9" x2="16" y2="15" hidden></line>
+              <line id="vol-mute-x2" x1="16" y1="9" x2="22" y2="15" hidden></line>
+            </svg>
+            <span id="mute-label">70%</span>
+          </button>
+
+          <div id="volume-popover" class="volume-popover" role="region" aria-label="Quick volume control" hidden>
+            <div class="volume-popover-head">
+              <label for="slider-volume-quick">Volume</label>
+              <span id="val-volume-quick" class="range-val">70%</span>
+            </div>
+            <input id="slider-volume-quick" class="volume-slider" type="range" min="0" max="100" step="5" value="70" aria-label="Master volume" />
+            <button id="btn-mute" class="subtle-btn volume-mute-btn" type="button">Mute Audio</button>
+          </div>
+        </div>
         <button id="btn-reference" class="icon-btn" type="button" title="Open Morse reference chart">
           Chart
         </button>
@@ -295,6 +320,16 @@
       <div class="modal-body">
         <div class="setting-group">
           <h3 class="setting-group-title">Audio &amp; Timing</h3>
+          <div class="setting-row">
+            <div>
+              <label for="slider-volume">Volume</label>
+              <small>Master tone and feedback level</small>
+            </div>
+            <div class="range-wrap">
+              <input id="slider-volume" type="range" min="0" max="100" step="5" value="70" />
+              <span id="val-volume" class="range-val">70%</span>
+            </div>
+          </div>
           <div class="setting-row">
             <div>
               <label for="slider-wpm">Playback Speed (Receive)</label>

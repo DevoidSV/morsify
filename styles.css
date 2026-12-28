@@ -244,6 +244,52 @@ select:focus-visible {
   background: var(--amber-soft);
 }
 
+.volume-control {
+  position: relative;
+}
+
+.vol-icon {
+  flex-shrink: 0;
+}
+
+.volume-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  width: 224px;
+  padding: 0.85rem 0.95rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  animation: fadeSlideIn 140ms ease-out;
+}
+
+.volume-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.volume-slider {
+  width: 100%;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.volume-mute-btn {
+  width: 100%;
+  text-align: center;
+  padding: 0.42rem 0.6rem;
+}
+
 /* ==========================================================================
    Main Layout & Shared Stage Card
    ========================================================================== */

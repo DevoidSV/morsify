@@ -30,6 +30,7 @@
       includeNumbers: false,
       wpm: 15,
       pitch: 650,
+      volume: 70,
       muted: false,
       keyerStyle: "dual", // "dual" | "single"
       hintMode: "auto", // "auto" | "always" | "off"
@@ -129,6 +130,15 @@
       lamp: $("panel-lamp"),
     },
 
+    volumeControl: $("volume-control"),
+    btnVolume: $("btn-volume"),
+    volumePopover: $("volume-popover"),
+    sliderVolumeQuick: $("slider-volume-quick"),
+    valVolumeQuick: $("val-volume-quick"),
+    volWave1: $("vol-wave-1"),
+    volWave2: $("vol-wave-2"),
+    volMuteX1: $("vol-mute-x1"),
+    volMuteX2: $("vol-mute-x2"),
     btnMute: $("btn-mute"),
     muteLabel: $("mute-label"),
     btnReference: $("btn-reference"),
@@ -200,6 +210,8 @@
     // Modals
     modalSettings: $("modal-settings"),
     btnCloseSettings: $("btn-close-settings"),
+    sliderVolume: $("slider-volume"),
+    valVolume: $("val-volume"),
     sliderWpm: $("slider-wpm"),
     valWpm: $("val-wpm"),
     sliderPitch: $("slider-pitch"),
@@ -254,10 +266,44 @@
   }
 
   function syncAudioSettings() {
+    const vol = Math.max(0, Math.min(100, Number(persisted.volume ?? 70)));
+    const effectivelyMuted = persisted.muted || vol === 0;
+
     audio.setFrequency(persisted.pitch);
-    audio.setMuted(persisted.muted);
-    dom.muteLabel.textContent = persisted.muted ? "Muted" : "Sound On";
-    dom.btnMute.classList.toggle("is-active", !persisted.muted);
+    audio.setVolume(vol);
+    audio.setMuted(effectivelyMuted);
+
+    const displayVal = effectivelyMuted ? 0 : vol;
+    dom.muteLabel.textContent = effectivelyMuted ? "Muted" : `${vol}%`;
+    dom.btnVolume.classList.toggle("is-active", !effectivelyMuted);
+
+    dom.sliderVolumeQuick.value = String(displayVal);
+    dom.valVolumeQuick.textContent = `${displayVal}%`;
+    dom.sliderVolume.value = String(displayVal);
+    dom.valVolume.textContent = `${displayVal}%`;
+    dom.btnMute.textContent = effectivelyMuted ? "Unmute Audio" : "Mute Audio";
+
+    // Update speaker icon waves vs muted X
+    dom.volWave1.hidden = effectivelyMuted;
+    dom.volWave2.hidden = effectivelyMuted || vol < 50;
+    dom.volMuteX1.hidden = !effectivelyMuted;
+    dom.volMuteX2.hidden = !effectivelyMuted;
+  }
+
+  function setVolumePopoverOpen(open) {
+    dom.volumePopover.hidden = !open;
+    dom.btnVolume.setAttribute("aria-expanded", String(open));
+  }
+
+  function applyVolumeChange(newVal, playPreview = false) {
+    const v = Math.max(0, Math.min(100, Number(newVal) || 0));
+    persisted.volume = v;
+    persisted.muted = v === 0;
+    savePersisted();
+    syncAudioSettings();
+    if (playPreview && v > 0) {
+      audio.playToneBurst(75);
+    }
   }
 
   function isModalOpen() {
@@ -843,15 +889,40 @@
       tab.addEventListener("click", () => switchMode(tab.dataset.mode));
     });
 
-    // Header actions
+    // Header quick-access volume popover
+    dom.btnVolume.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setVolumePopoverOpen(dom.volumePopover.hidden);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!dom.volumePopover.hidden && !dom.volumeControl.contains(e.target)) {
+        setVolumePopoverOpen(false);
+      }
+    });
+
+    dom.sliderVolumeQuick.addEventListener("input", () => {
+      applyVolumeChange(dom.sliderVolumeQuick.value, false);
+    });
+    dom.sliderVolumeQuick.addEventListener("change", () => {
+      applyVolumeChange(dom.sliderVolumeQuick.value, true);
+    });
+
     dom.btnMute.addEventListener("click", () => {
-      persisted.muted = !persisted.muted;
+      if (persisted.muted || persisted.volume === 0) {
+        persisted.muted = false;
+        if (!persisted.volume) persisted.volume = 70;
+      } else {
+        persisted.muted = true;
+      }
       savePersisted();
       syncAudioSettings();
     });
 
     dom.btnSettings.addEventListener("click", () => {
+      setVolumePopoverOpen(false);
       audio.stopAll();
+      syncAudioSettings();
       dom.sliderWpm.value = String(persisted.wpm);
       dom.valWpm.textContent = `${persisted.wpm} WPM`;
       dom.sliderPitch.value = String(persisted.pitch);
@@ -867,6 +938,7 @@
     });
 
     dom.btnReference.addEventListener("click", () => {
+      setVolumePopoverOpen(false);
       dom.modalReference.classList.add("is-open");
     });
 
@@ -888,6 +960,13 @@
     });
 
     // Settings controls
+    dom.sliderVolume.addEventListener("input", () => {
+      applyVolumeChange(dom.sliderVolume.value, false);
+    });
+    dom.sliderVolume.addEventListener("change", () => {
+      applyVolumeChange(dom.sliderVolume.value, true);
+    });
+
     dom.sliderWpm.addEventListener("input", () => {
       persisted.wpm = Number(dom.sliderWpm.value);
       dom.valWpm.textContent = `${persisted.wpm} WPM`;
@@ -1219,10 +1298,16 @@
 
     // ---- GLOBAL KEYBOARD SHORTCUTS ----
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isModalOpen()) {
-        dom.modalSettings.classList.remove("is-open");
-        dom.modalReference.classList.remove("is-open");
-        return;
+      if (e.key === "Escape") {
+        if (!dom.volumePopover.hidden) {
+          setVolumePopoverOpen(false);
+          return;
+        }
+        if (isModalOpen()) {
+          dom.modalSettings.classList.remove("is-open");
+          dom.modalReference.classList.remove("is-open");
+          return;
+        }
       }
 
       if (isModalOpen()) return;

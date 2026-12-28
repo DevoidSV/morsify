@@ -31,6 +31,19 @@ class MorseAudioEngine {
     this.frequency = Math.max(300, Math.min(1000, hz));
   }
 
+  /**
+   * Set volume from 0..100% (mapped to comfortable Web Audio gain 0..0.55).
+   */
+  setVolume(percent) {
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    this.volume = (clamped / 100) * 0.55;
+    if (this.activeGain && this.ctx && !this.muted) {
+      const now = this.ctx.currentTime;
+      this.activeGain.gain.cancelScheduledValues(now);
+      this.activeGain.gain.setTargetAtTime(Math.max(0.0001, this.volume), now, 0.015);
+    }
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.muted) {
@@ -49,7 +62,7 @@ class MorseAudioEngine {
    * Start a continuous manual tone (e.g., while holding down the telegraph key).
    */
   startLiveTone() {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0.0005) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -98,7 +111,7 @@ class MorseAudioEngine {
    * Play a single crisp tone burst of given duration (ms).
    */
   playToneBurst(durationMs, forceSilent = false) {
-    if (this.muted || forceSilent) return;
+    if (this.muted || forceSilent || this.volume <= 0.0005) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -127,20 +140,21 @@ class MorseAudioEngine {
    * Subtle feedback chime for correct / incorrect answers.
    */
   playFeedback(type) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0.0005) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const chimeGain = Math.max(0.0002, this.volume * 0.42);
     osc.type = type === "ok" ? "triangle" : "sine";
 
     if (type === "ok") {
       osc.frequency.setValueAtTime(523.25, now); // C5
       osc.frequency.setValueAtTime(659.25, now + 0.06); // E5
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.11, now + 0.01);
+      gain.gain.linearRampToValueAtTime(chimeGain, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -150,7 +164,7 @@ class MorseAudioEngine {
       osc.frequency.setValueAtTime(220, now);
       osc.frequency.linearRampToValueAtTime(165, now + 0.14);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.12, now + 0.01);
+      gain.gain.linearRampToValueAtTime(chimeGain * 1.08, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
       osc.connect(gain);
       gain.connect(ctx.destination);
