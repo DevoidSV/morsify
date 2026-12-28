@@ -404,13 +404,29 @@
         .join("");
     }
 
-    // Hint visibility
+    // Hint visibility (with Hello Morse visual mnemonic)
     const mastery = getCharMastery(persisted.stats, ch, "send");
     const showHint =
       persisted.hintMode === "always" ||
       (persisted.hintMode === "auto" && (runtime.sendMissedCurrent || mastery < 0.22));
 
-    dom.sendHint.textContent = `${ch}  ${formatMorseDisplay(expectedCode)}`;
+    const mnemonic = window.MorseMnemonics?.[ch];
+    if (mnemonic) {
+      dom.sendHint.innerHTML = `
+        ${mnemonic.svg}
+        <div class="mnemonic-meta">
+          <span class="mnemonic-word">${mnemonic.word}</span>
+          <span class="mnemonic-code">${formatMorseDisplay(expectedCode)}</span>
+          <span class="mnemonic-cue">${mnemonic.cue}</span>
+        </div>
+      `;
+    } else {
+      dom.sendHint.innerHTML = `
+        <div class="mnemonic-meta" style="align-items:center; text-align:center;">
+          <span class="mnemonic-code">${ch}  ${formatMorseDisplay(expectedCode)}</span>
+        </div>
+      `;
+    }
     dom.sendHint.classList.toggle("is-visible", showHint);
 
     renderSendBuffer();
@@ -633,10 +649,14 @@
     if (!guess) return;
 
     const target = runtime.recvTarget.toUpperCase();
+    const mnemonicWord =
+      target.length === 1 && window.MorseMnemonics?.[target]
+        ? ` · ${window.MorseMnemonics[target].word}`
+        : "";
     const breakdown = target
       .split("")
       .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
-      .join(" ");
+      .join(" ") + mnemonicWord;
 
     runtime.recvTotal += 1;
 
@@ -859,14 +879,29 @@
   function renderReferenceChart() {
     const buildItems = (list) =>
       list
-        .map(
-          (ch) => `
+        .map((ch) => {
+          const mnemonic = window.MorseMnemonics?.[ch];
+          if (mnemonic) {
+            return `
+              <button class="ref-item" type="button" data-ref-char="${ch}" title="${ch} — ${mnemonic.word}: ${mnemonic.cue}">
+                <div class="ref-item-top">
+                  <span class="ref-char">${ch}</span>
+                  <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
+                </div>
+                ${mnemonic.svg}
+                <span class="ref-mnemonic-word">${mnemonic.word}</span>
+              </button>
+            `;
+          }
+          return `
             <button class="ref-item" type="button" data-ref-char="${ch}">
-              <span class="ref-char">${ch}</span>
-              <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
+              <div class="ref-item-top">
+                <span class="ref-char">${ch}</span>
+                <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
+              </div>
             </button>
-          `
-        )
+          `;
+        })
         .join("");
 
     dom.refLettersGrid.innerHTML = buildItems(ALL_LETTERS);
@@ -1176,10 +1211,15 @@
 
     dom.btnRecvReveal.addEventListener("click", () => {
       const target = runtime.recvTarget;
-      const breakdown = target
-        .split("")
-        .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
-        .join(" ");
+      const mnemonicWord =
+        target.length === 1 && window.MorseMnemonics?.[target]
+          ? ` · ${window.MorseMnemonics[target].word}`
+          : "";
+      const breakdown =
+        target
+          .split("")
+          .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+          .join(" ") + mnemonicWord;
       dom.recvFeedback.textContent = `Answer: ${breakdown}`;
       dom.recvFeedback.className = "feedback-banner";
       dom.recvInput.value = target;

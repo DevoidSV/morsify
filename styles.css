@@ -469,21 +469,59 @@ select:focus-visible {
 }
 
 .hint-line {
-  min-height: 28px;
+  min-height: 76px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
-  color: var(--amber-bright);
-  letter-spacing: 0.18em;
+  gap: 0.9rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
   opacity: 0;
-  transition: opacity var(--transition-med);
+  transform: translateY(3px);
+  pointer-events: none;
+  transition: opacity var(--transition-med), transform var(--transition-med);
 }
 
 .hint-line.is-visible {
   opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.mnemonic-svg {
+  width: 118px;
+  height: 48px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.mnemonic-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  text-align: left;
+}
+
+.mnemonic-word {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.mnemonic-code {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  letter-spacing: 0.16em;
+  color: var(--amber-bright);
+}
+
+.mnemonic-cue {
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 
 .morse-buffer {
@@ -1253,8 +1291,8 @@ select:focus-visible {
 /* Reference Chart Grid */
 .ref-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 0.65rem;
 }
 
 .ref-item {
@@ -1262,11 +1300,13 @@ select:focus-visible {
   background: var(--bg-surface-recessed);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 0.6rem 0.7rem;
+  padding: 0.65rem 0.75rem;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
   transition: all var(--transition-fast);
+  text-align: left;
 }
 
 .ref-item:hover {
@@ -1274,18 +1314,36 @@ select:focus-visible {
   background: var(--amber-soft);
 }
 
+.ref-item-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
 .ref-char {
   font-family: var(--font-mono);
-  font-size: 1.05rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .ref-code {
   font-family: var(--font-mono);
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   letter-spacing: 0.12em;
   color: var(--amber-bright);
+}
+
+.ref-mnemonic-word {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ref-item .mnemonic-svg {
+  width: 100%;
+  height: 42px;
 }
 
 /* ==========================================================================
