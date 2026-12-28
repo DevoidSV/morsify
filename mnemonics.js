@@ -34,5 +34,10 @@
     Z: { word: "Zebra", img: "assets/mnemonics/Zebra.png", cue: "Two stripe dashes, two dots" },
   };
 
+  // Backward-compatible .svg property so even cached scripts render the image instead of "undefined"
+  Object.values(MNEMONICS).forEach((entry) => {
+    entry.svg = `<img class="mnemonic-img" src="${entry.img}" alt="${entry.word} Morse mnemonic" loading="lazy" />`;
+  });
+
   window.MorseMnemonics = MNEMONICS;
 })();
