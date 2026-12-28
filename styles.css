@@ -963,6 +963,13 @@ select:focus-visible {
   outline: none;
 }
 
+.recv-actions-row {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .quick-alpha-grid {
   width: 100%;
   max-width: 640px;
@@ -1611,43 +1618,93 @@ select:focus-visible {
   }
 
   .app-main {
-    padding: 1rem 0.85rem max(2.25rem, env(safe-area-inset-bottom));
-    gap: 1rem;
+    padding: 0.65rem 0.75rem max(2rem, env(safe-area-inset-bottom));
+    gap: 0.75rem;
+  }
+
+  .mode-panel {
+    gap: 0.7rem;
   }
 
   .stage-toolbar {
-    justify-content: center;
-    gap: 0.6rem;
+    justify-content: space-between;
+    gap: 0.45rem 0.5rem;
+  }
+
+  .cue-toggles {
+    order: 3;
+    width: 100%;
+    gap: 0.35rem;
+  }
+
+  .toggle-chip {
+    padding: 0.28rem 0.62rem;
+    font-size: 0.75rem;
   }
 
   .stat-strip {
-    width: 100%;
-    justify-content: center;
-    font-size: 0.82rem;
+    width: auto;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    font-size: 0.78rem;
   }
 
   .stage-card {
-    padding: 1.35rem 1rem;
-    gap: 1.15rem;
+    padding: 0.9rem 0.8rem;
+    gap: 0.7rem;
     border-radius: 14px;
   }
 
   .prompt-display {
-    min-height: 98px;
+    min-height: 82px;
+    gap: 0.4rem;
+  }
+
+  .signal-beacon-wrap {
+    gap: 0.45rem;
+  }
+
+  #recv-prompt-label {
+    display: none;
+  }
+
+  .signal-beacon {
+    width: 50px;
+    height: 50px;
+  }
+
+  .receive-visual-tape {
+    min-height: 20px;
+    font-size: 1.05rem;
+    letter-spacing: 0.16em;
+  }
+
+  .receive-visual-tape:empty {
+    min-height: 0;
+  }
+
+  .recv-hint-img {
+    height: 52px;
+  }
+
+  .feedback-banner:empty {
+    display: none;
   }
 
   .morse-buffer {
     min-width: 0;
     width: 100%;
+    min-height: 46px;
+    padding: 0.45rem 0.85rem;
   }
 
   .tactile-key {
-    min-height: 92px;
-    padding: 1rem 0.75rem;
+    min-height: 84px;
+    padding: 0.85rem 0.7rem;
   }
 
   .single-key-btn {
-    min-height: 104px;
+    min-height: 94px;
   }
 
   .key-shortcut {
@@ -1657,26 +1714,50 @@ select:focus-visible {
 
   .keyer-footer {
     justify-content: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
   }
 
   .decode-input-row {
-    flex-direction: column;
+    flex-direction: row;
+    gap: 0.45rem;
   }
 
-  .decode-input,
+  .decode-input {
+    min-height: 40px;
+    padding: 0.45rem 0.65rem;
+    font-size: 1rem;
+  }
+
   .primary-btn {
-    min-height: 46px;
+    min-height: 40px;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.84rem;
+    flex-shrink: 0;
   }
 
-  .alpha-key {
-    min-height: 44px;
-    font-size: 0.98rem;
+  .recv-actions-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.3rem;
+  }
+
+  .recv-actions-row .subtle-btn {
+    padding: 0.36rem 0.2rem;
+    font-size: 0.73rem;
+    text-align: center;
+    white-space: nowrap;
   }
 
   .quick-alpha-grid {
-    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+  }
+
+  .alpha-key {
+    min-height: 36px;
+    padding: 0.32rem 0;
+    font-size: 0.92rem;
   }
 
   .ktane-housing {
