@@ -33,10 +33,15 @@
     }
   </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1916'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f5a623'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Morsify" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <header class="app-header">
@@ -165,7 +170,8 @@
       <div class="stage-toolbar">
         <div class="segmented" role="group" aria-label="Send drill type">
           <button id="send-scope-letters" class="is-active" type="button" data-send-scope="letters">Letters</button>
-          <button id="send-scope-words" type="button" data-send-scope="words">Short Words</button>
+          <button id="send-scope-words" type="button" data-send-scope="words">Words</button>
+          <button id="send-scope-twins" type="button" data-send-scope="twins">Twins</button>
         </div>
 
         <div class="segmented" role="group" aria-label="Hint visibility">
@@ -181,6 +187,10 @@
       </div>
 
       <div id="send-stage" class="stage-card">
+        <div id="send-twins-bar" class="twins-bar" hidden>
+          <span id="send-twins-label" class="twins-label">Twins: S vs H · 0/5</span>
+          <button id="btn-send-next-twin" class="subtle-btn twins-next-btn" type="button">Next Pair →</button>
+        </div>
         <div class="prompt-display">
           <span class="prompt-label" id="send-prompt-label">Tap this letter in Morse</span>
           <div id="send-target" class="target-char" aria-live="polite">A</div>
@@ -246,13 +256,16 @@
       <div class="stage-toolbar">
         <div class="segmented" role="group" aria-label="Receive drill type">
           <button id="recv-scope-letters" class="is-active" type="button" data-recv-scope="letters">Letters</button>
-          <button id="recv-scope-words" type="button" data-recv-scope="words">Short Words</button>
+          <button id="recv-scope-words" type="button" data-recv-scope="words">Words</button>
+          <button id="recv-scope-twins" type="button" data-recv-scope="twins">Twins</button>
+          <button id="recv-scope-phrases" type="button" data-recv-scope="phrases">Phrases</button>
         </div>
 
         <div class="cue-toggles" role="group" aria-label="Receive cues">
           <button id="recv-cue-sound" class="toggle-chip is-on" type="button">Audio</button>
           <button id="recv-cue-light" class="toggle-chip is-on" type="button">Signal Light</button>
           <button id="recv-cue-dots" class="toggle-chip" type="button">Show Dots/Dashes</button>
+          <button id="recv-cue-static" class="toggle-chip" type="button" title="Subtle shortwave radio static (QRM) during transmissions">Radio Static</button>
         </div>
 
         <div class="stat-strip">
@@ -262,6 +275,10 @@
       </div>
 
       <div id="recv-stage" class="stage-card">
+        <div id="recv-twins-bar" class="twins-bar" hidden>
+          <span id="recv-twins-label" class="twins-label">Twins: S vs H · 0/5</span>
+          <button id="btn-recv-next-twin" class="subtle-btn twins-next-btn" type="button">Next Pair →</button>
+        </div>
         <div class="signal-beacon-wrap">
           <span class="prompt-label" id="recv-prompt-label">Listen &amp; type the letter</span>
           <div id="recv-beacon" class="signal-beacon" aria-hidden="true"></div>
@@ -466,6 +483,13 @@
               <span id="val-pitch" class="range-val">650 Hz</span>
             </div>
           </div>
+          <div class="setting-row setting-row-inline">
+            <div>
+              <label for="chk-farnsworth">Rhythm Mode (20 WPM Farnsworth)</label>
+              <small>Plays each letter fast (20 WPM) with generous gaps so your ear learns musical shapes instead of counting dots</small>
+            </div>
+            <input id="chk-farnsworth" type="checkbox" />
+          </div>
         </div>
 
         <div class="setting-group">
@@ -657,9 +681,9 @@
     </div>
   </div>
 
-  <script src="morse-data.js?v=13"></script>
+  <script src="morse-data.js?v=14"></script>
   <script src="mnemonics.js?v=5"></script>
-  <script src="audio-engine.js?v=7"></script>
-  <script src="app.js?v=21"></script>
+  <script src="audio-engine.js?v=8"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>

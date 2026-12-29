@@ -145,6 +145,53 @@ const COMMON_WORDS = [
   "FIRE", "MOON", "SHIP", "JAZZ", "QUIZ", "ZERO", "NEXT", "EXIT",
 ];
 
+// Classic Morse structural twins for focused discrimination drills
+const CONFUSABLE_PAIRS = [
+  ["S", "H"], // ... vs ....
+  ["B", "V"], // -... vs ...-
+  ["F", "L"], // ..-. vs .-..
+  ["U", "D"], // ..- vs -..
+  ["G", "W"], // --. vs .--
+  ["A", "N"], // .- vs -.
+  ["I", "M"], // .. vs --
+  ["K", "R"], // -.- vs .-.
+  ["P", "X"], // .--. vs -..-
+  ["Q", "Y"], // --.- vs -.--
+  ["C", "Y"], // -.-. vs -.--
+  ["J", "W"], // .--- vs .--
+  ["Z", "G"], // --.. vs --.
+];
+
+// Real-world short radio transmission phrases (numbers/punctuation filtered automatically if disabled)
+const TRANSMISSION_PHRASES = [
+  "SOS SHIP",
+  "COPY THAT",
+  "STAND BY",
+  "ALL CLEAR",
+  "SEND HELP",
+  "OVER AND OUT",
+  "GOOD COPY",
+  "ROGER THAT",
+  "NORTH WIND",
+  "CHECK WIRE",
+  "HOLD FAST",
+  "SIGNAL CLEAR",
+  "GO AHEAD",
+  "SAY AGAIN",
+  "LOW POWER",
+  "PORT SIDE",
+  "CALL AT 5",
+  "GATE 3 OPEN",
+  "CODE 42",
+  "BAND 70",
+  "TIME 1200",
+  "TEST 123",
+  "OK?",
+  "READY?",
+  "COPY, OVER.",
+  "SOS! HELP!",
+];
+
 // Progressive beginner curriculum: starts with E & T, gradually introduces harder letters
 const CURRICULUM_STAGES = [
   {
@@ -438,6 +485,25 @@ function getCharMastery(statsMap, ch, direction = "both") {
   return Math.max(0, Math.min(1, volume * (0.4 + 0.6 * accuracy)));
 }
 
+/**
+ * Pick a real-world radio transmission phrase compatible with enabled numbers/punctuation.
+ */
+function pickPhrase(includeNumbers, includePunctuation, lastPhrase) {
+  const numSet = new Set(ALL_NUMBERS);
+  const punctSet = new Set(ALL_PUNCTUATION);
+  const eligible = TRANSMISSION_PHRASES.filter((phrase) => {
+    if (phrase === lastPhrase) return false;
+    for (const ch of phrase) {
+      if (ch === " ") continue;
+      if (numSet.has(ch) && !includeNumbers) return false;
+      if (punctSet.has(ch) && !includePunctuation) return false;
+    }
+    return true;
+  });
+  const pool = eligible.length > 0 ? eligible : TRANSMISSION_PHRASES.slice(0, 12);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 window.MorseData = {
   MORSE_LETTERS,
   MORSE_NUMBERS,
@@ -454,6 +520,8 @@ window.MorseData = {
   BONUS_PUNCTUATION_STAGES,
   KTANE_WORDS,
   COMMON_WORDS,
+  CONFUSABLE_PAIRS,
+  TRANSMISSION_PHRASES,
   getTrackStages,
   getStagePool,
   getStageReadiness,
@@ -462,5 +530,6 @@ window.MorseData = {
   encodeWord,
   pickAdaptiveChar,
   pickWord,
+  pickPhrase,
   getCharMastery,
 };

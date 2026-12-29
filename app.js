@@ -15,6 +15,7 @@
     CURRICULUM_STAGES,
     KTANE_WORDS,
     COMMON_WORDS,
+    CONFUSABLE_PAIRS,
     getTrackStages,
     getStagePool,
     getStageReadiness,
@@ -22,6 +23,7 @@
     formatMorseDisplay,
     pickAdaptiveChar,
     pickWord,
+    pickPhrase,
     getCharMastery,
   } = window.MorseData;
 
@@ -42,6 +44,8 @@
       freePool: [...ALL_LETTERS], // Independent pool for Practice mode
       includeNumbers: false, // Opt-in: disabled by default
       includePunctuation: false, // Opt-in: disabled by default
+      farnsworthMode: false, // Rhythm Mode: 20 WPM characters with generous spacing
+      radioStatic: false, // Subtle shortwave QRM hiss in Receive mode
       wpm: 15,
       pitch: 650,
       volume: 70,
@@ -76,6 +80,8 @@
           : 0;
       const includeNumbers = Boolean(parsed.includeNumbers);
       const includePunctuation = Boolean(parsed.includePunctuation);
+      const farnsworthMode = Boolean(parsed.farnsworthMode);
+      const radioStatic = Boolean(parsed.radioStatic);
       const freePool =
         Array.isArray(parsed.freePool) && parsed.freePool.length > 0
           ? parsed.freePool.filter((c) => MORSE_MAP[c])
@@ -95,6 +101,8 @@
         guidedStage,
         includeNumbers,
         includePunctuation,
+        farnsworthMode,
+        radioStatic,
         freePool,
         activePool,
         devMode: Boolean(parsed.devMode),
@@ -115,14 +123,20 @@
     }
   }
 
+  const TWINS_GOAL = 5;
+
   const runtime = {
     topMode: persisted.guidedMode ? "learn" : "practice", // "learn" | "practice"
     practiceMode: "send", // "send" | "receive" | "lamp"
     learnTurnCount: 0,
     mode: "send", // active panel: "send" | "receive" | "lamp"
 
+    // Confusable-Pair ("Twins") Gauntlet
+    twinsIndex: 0,
+    twinsStreak: 0,
+
     // Send mode
-    sendScope: "letters", // "letters" | "words"
+    sendScope: "letters", // "letters" | "words" | "twins"
     sendTarget: "E",
     sendWordIndex: 0,
     sendBuffer: "",
@@ -139,11 +153,12 @@
     dashThresholdMs: 185,
 
     // Receive mode
-    recvScope: "letters", // "letters" | "words"
+    recvScope: "letters", // "letters" | "words" | "twins" | "phrases"
     recvTarget: "E",
     recvCueSound: true,
     recvCueLight: true,
     recvCueDots: false,
+    recvCueStatic: persisted.radioStatic,
     recvStreak: 0,
     recvHits: 0,
     recvTotal: 0,
@@ -204,6 +219,9 @@
 
     // Send
     sendStage: $("send-stage"),
+    sendTwinsBar: $("send-twins-bar"),
+    sendTwinsLabel: $("send-twins-label"),
+    btnSendNextTwin: $("btn-send-next-twin"),
     sendPromptLabel: $("send-prompt-label"),
     sendTarget: $("send-target"),
     sendHint: $("send-hint"),
@@ -223,6 +241,9 @@
 
     // Receive
     recvStage: $("recv-stage"),
+    recvTwinsBar: $("recv-twins-bar"),
+    recvTwinsLabel: $("recv-twins-label"),
+    btnRecvNextTwin: $("btn-recv-next-twin"),
     recvPromptLabel: $("recv-prompt-label"),
     recvBeacon: $("recv-beacon"),
     recvTape: $("recv-tape"),
@@ -235,6 +256,7 @@
     recvCueSound: $("recv-cue-sound"),
     recvCueLight: $("recv-cue-light"),
     recvCueDots: $("recv-cue-dots"),
+    recvCueStatic: $("recv-cue-static"),
     btnRecvCheck: $("btn-recv-check"),
     btnRecvReplay: $("btn-recv-replay"),
     btnRecvSlower: $("btn-recv-slower"),
@@ -293,6 +315,7 @@
     valWpm: $("val-wpm"),
     sliderPitch: $("slider-pitch"),
     valPitch: $("val-pitch"),
+    chkFarnsworth: $("chk-farnsworth"),
     chkNumbers: $("chk-numbers"),
     chkPunctuation: $("chk-punctuation"),
     poolPickerGrid: $("pool-picker-grid"),
@@ -759,11 +782,59 @@
     if (newMode === "send") {
       renderSendPrompt();
     } else if (newMode === "receive") {
-      dom.recvInputRow.hidden = runtime.recvScope === "letters";
+      dom.recvInputRow.hidden = runtime.recvScope === "letters" || runtime.recvScope === "twins";
       renderReceiveAlphaGrid();
       playReceiveCurrent();
     } else if (newMode === "lamp") {
       startLampLoop();
+    }
+  }
+
+  // =========================================================================
+  // Confusable-Pair ("Twins") Gauntlet Helpers
+  // =========================================================================
+
+  function getCurrentTwinsPair() {
+    return CONFUSABLE_PAIRS[runtime.twinsIndex % CONFUSABLE_PAIRS.length];
+  }
+
+  function renderTwinsBars() {
+    const [a, b] = getCurrentTwinsPair();
+    const text = `Twins: ${a} (${formatMorseDisplay(MORSE_MAP[a])}) vs ${b} (${formatMorseDisplay(MORSE_MAP[b])}) · ${runtime.twinsStreak}/${TWINS_GOAL}`;
+    if (dom.sendTwinsBar) {
+      dom.sendTwinsBar.hidden = runtime.sendScope !== "twins";
+      dom.sendTwinsLabel.textContent = text;
+    }
+    if (dom.recvTwinsBar) {
+      dom.recvTwinsBar.hidden = runtime.recvScope !== "twins";
+      dom.recvTwinsLabel.textContent = `Twins: ${a} vs ${b} · ${runtime.twinsStreak}/${TWINS_GOAL} in a row`;
+    }
+  }
+
+  function advanceTwinsPair(announce = false) {
+    const prev = getCurrentTwinsPair();
+    runtime.twinsIndex = (runtime.twinsIndex + 1) % CONFUSABLE_PAIRS.length;
+    runtime.twinsStreak = 0;
+    const next = getCurrentTwinsPair();
+    renderTwinsBars();
+    if (announce) {
+      showStageUnlockToast(
+        `Twins Cleared: ${prev[0]} vs ${prev[1]} (${TWINS_GOAL}/${TWINS_GOAL})! Next pair: ${next[0]} vs ${next[1]}`
+      );
+    }
+  }
+
+  function recordTwinsOutcome(isHit) {
+    if (isHit) {
+      runtime.twinsStreak += 1;
+      if (runtime.twinsStreak >= TWINS_GOAL) {
+        advanceTwinsPair(true);
+      } else {
+        renderTwinsBars();
+      }
+    } else {
+      runtime.twinsStreak = 0;
+      renderTwinsBars();
     }
   }
 
@@ -787,6 +858,10 @@
       runtime.sendScope = "letters";
       updateSegmented("[data-send-scope]", "sendScope", "letters");
       runtime.sendTarget = forcedChar;
+    } else if (runtime.sendScope === "twins") {
+      const pair = getCurrentTwinsPair();
+      const alt = pair[0] === runtime.sendTarget ? pair[1] : pair[0];
+      runtime.sendTarget = Math.random() < 0.72 ? alt : pair[Math.floor(Math.random() * 2)];
     } else if (runtime.sendScope === "letters") {
       runtime.sendTarget = pickAdaptiveChar(
         persisted.activePool,
@@ -804,6 +879,7 @@
       );
     }
 
+    renderTwinsBars();
     dom.sendFeedback.textContent = "";
     dom.sendFeedback.className = "feedback-banner";
     renderSendPrompt();
@@ -813,13 +889,16 @@
     const ch = getCurrentSendChar();
     const expectedCode = MORSE_MAP[ch] || "";
 
-    if (runtime.sendScope === "letters") {
+    if (runtime.sendScope === "letters" || runtime.sendScope === "twins") {
       const punctName = PUNCTUATION_NAMES[ch];
-      dom.sendPromptLabel.textContent = punctName
-        ? `Tap this symbol in Morse (${punctName})`
-        : ALL_NUMBERS.includes(ch)
-        ? "Tap this number in Morse"
-        : "Tap this letter in Morse";
+      dom.sendPromptLabel.textContent =
+        runtime.sendScope === "twins"
+          ? "Twins drill — tap this letter cleanly"
+          : punctName
+          ? `Tap this symbol in Morse (${punctName})`
+          : ALL_NUMBERS.includes(ch)
+          ? "Tap this number in Morse"
+          : "Tap this letter in Morse";
       dom.sendTarget.className = "target-char";
       dom.sendTarget.textContent = ch;
     } else {
@@ -918,6 +997,7 @@
       runtime.sendTotal += 1;
       runtime.sendStreak += 1;
       recordResult(ch, "send", true);
+      if (runtime.sendScope === "twins") recordTwinsOutcome(true);
       flashStage(dom.sendStage, "ok");
       audio.playFeedback("ok");
 
@@ -952,6 +1032,7 @@
       runtime.sendStreak = 0;
       runtime.sendMissedCurrent = true;
       recordResult(ch, "send", false);
+      if (runtime.sendScope === "twins") recordTwinsOutcome(false);
       flashStage(dom.sendStage, "err");
       audio.playFeedback("err");
 
@@ -1035,6 +1116,16 @@
       runtime.recvScope = "letters";
       updateSegmented("[data-recv-scope]", "recvScope", "letters");
       runtime.recvTarget = forcedChar;
+    } else if (runtime.recvScope === "twins") {
+      const pair = getCurrentTwinsPair();
+      const alt = pair[0] === runtime.recvTarget ? pair[1] : pair[0];
+      runtime.recvTarget = Math.random() < 0.72 ? alt : pair[Math.floor(Math.random() * 2)];
+    } else if (runtime.recvScope === "phrases") {
+      runtime.recvTarget = pickPhrase(
+        persisted.includeNumbers,
+        persisted.includePunctuation,
+        runtime.recvTarget
+      );
     } else if (runtime.recvScope === "letters") {
       runtime.recvTarget = pickAdaptiveChar(
         persisted.activePool,
@@ -1052,13 +1143,23 @@
       );
     }
 
-    dom.recvInputRow.hidden = runtime.recvScope === "letters";
+    const isSingleChoice = runtime.recvScope === "letters" || runtime.recvScope === "twins";
+    dom.recvInputRow.hidden = isSingleChoice;
     dom.recvPromptLabel.textContent =
-      runtime.recvScope === "letters"
+      runtime.recvScope === "twins"
+        ? "Twins drill — pick which twin you heard"
+        : runtime.recvScope === "letters"
         ? "Press a key or tap the letter below"
+        : runtime.recvScope === "phrases"
+        ? "Copy the radio transmission & press Enter"
         : "Listen or watch & type the word";
-    dom.recvInput.placeholder = "Type word & press Enter…";
+    dom.recvInput.placeholder =
+      runtime.recvScope === "phrases"
+        ? "Type phrase & press Enter…"
+        : "Type word & press Enter…";
 
+    renderTwinsBars();
+    renderReceiveAlphaGrid();
     dom.recvStreak.textContent = String(runtime.recvStreak);
     dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
 
@@ -1069,14 +1170,19 @@
 
   function playReceiveCurrent(speedOffset = 0) {
     const wpm = Math.max(7, persisted.wpm + speedOffset);
+    const charWpm = persisted.farnsworthMode ? Math.max(20, wpm) : null;
+    const isMulti = runtime.recvScope === "words" || runtime.recvScope === "phrases";
+    const farnsworthMultiplier = persisted.farnsworthMode ? 2.1 : isMulti ? 1.85 : 1.3;
     dom.recvTape.textContent = "";
     let tapeChunks = [];
     let currentChunk = "";
 
     audio.playSequence(runtime.recvTarget, {
       wpm,
-      farnsworthMultiplier: runtime.recvScope === "words" ? 1.85 : 1.3,
+      charWpm,
+      farnsworthMultiplier,
       sound: runtime.recvCueSound,
+      staticNoise: runtime.recvCueStatic,
       loop: false,
       onLetterStart: (_ch, idx) => {
         if (idx > 0 && currentChunk) {
@@ -1105,18 +1211,20 @@
     }
     const guess = (directGuess !== null ? directGuess : dom.recvInput.value)
       .trim()
+      .replace(/\s+/g, " ")
       .toUpperCase();
     if (!guess) return;
 
-    const target = runtime.recvTarget.toUpperCase();
+    const target = runtime.recvTarget.trim().replace(/\s+/g, " ").toUpperCase();
     const mnemonicWord =
       target.length === 1 && window.MorseMnemonics?.[target]
         ? ` · ${window.MorseMnemonics[target].word}`
         : "";
-    const breakdown = target
-      .split("")
-      .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
-      .join(" ") + mnemonicWord;
+    const breakdown =
+      target
+        .split("")
+        .map((c) => (c === " " ? "/" : `${c}(${formatMorseDisplay(MORSE_MAP[c] || "")})`))
+        .join(" ") + mnemonicWord;
 
     runtime.recvTotal += 1;
 
@@ -1124,10 +1232,15 @@
       runtime.recvAnswered = true;
       runtime.recvHits += 1;
       runtime.recvStreak += 1;
-      target.split("").forEach((c) => recordResult(c, "receive", true));
+      target
+        .split("")
+        .filter((c) => c !== " ")
+        .forEach((c) => recordResult(c, "receive", true));
+      if (runtime.recvScope === "twins") recordTwinsOutcome(true);
       flashStage(dom.recvStage, "ok");
       audio.playFeedback("ok");
-      dom.recvFeedback.textContent = `Correct! ${breakdown}`;
+      dom.recvFeedback.textContent =
+        runtime.recvScope === "phrases" ? `Copied: "${target}"!` : `Correct! ${breakdown}`;
       dom.recvFeedback.className = "feedback-banner is-ok";
       dom.recvStreak.textContent = String(runtime.recvStreak);
       dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
@@ -1137,21 +1250,28 @@
       }, 620);
     } else {
       runtime.recvStreak = 0;
-      target.split("").forEach((c) => recordResult(c, "receive", false));
+      target
+        .split("")
+        .filter((c) => c !== " ")
+        .forEach((c) => recordResult(c, "receive", false));
+      if (runtime.recvScope === "twins") recordTwinsOutcome(false);
       flashStage(dom.recvStage, "err");
       audio.playFeedback("err");
       dom.recvFeedback.textContent = `Not "${guess}" — listen again or tap Reveal`;
       dom.recvFeedback.className = "feedback-banner is-err";
       dom.recvStreak.textContent = "0";
       dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
-      if (runtime.recvScope === "words") {
+      if (runtime.recvScope === "words" || runtime.recvScope === "phrases") {
         dom.recvInput.select();
       }
     }
   }
 
   function renderReceiveAlphaGrid() {
-    const chars = persisted.activePool;
+    const isTwins = runtime.recvScope === "twins";
+    const chars = isTwins ? getCurrentTwinsPair() : persisted.activePool;
+    dom.recvAlphaGrid.classList.toggle("is-twins", isTwins);
+    dom.recvAlphaGrid.hidden = runtime.recvScope === "phrases";
     dom.recvAlphaGrid.innerHTML = chars
       .map((ch) => {
         const label = PUNCTUATION_NAMES[ch] ? `${ch} (${PUNCTUATION_NAMES[ch]})` : ch;
@@ -1562,11 +1682,19 @@
       dom.valWpm.textContent = `${persisted.wpm} WPM`;
       dom.sliderPitch.value = String(persisted.pitch);
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
+      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = persisted.farnsworthMode;
       dom.chkNumbers.checked = persisted.includeNumbers;
       if (dom.chkPunctuation) dom.chkPunctuation.checked = persisted.includePunctuation;
       renderPoolPicker();
       dom.modalSettings.classList.add("is-open");
     });
+
+    if (dom.chkFarnsworth) {
+      dom.chkFarnsworth.addEventListener("change", () => {
+        persisted.farnsworthMode = dom.chkFarnsworth.checked;
+        savePersisted();
+      });
+    }
 
     dom.btnCloseSettings.addEventListener("click", () => {
       dom.modalSettings.classList.remove("is-open");
@@ -1883,6 +2011,31 @@
       else dom.recvTape.textContent = "";
     });
 
+    if (dom.recvCueStatic) {
+      dom.recvCueStatic.classList.toggle("is-on", runtime.recvCueStatic);
+      dom.recvCueStatic.addEventListener("click", () => {
+        runtime.recvCueStatic = !runtime.recvCueStatic;
+        persisted.radioStatic = runtime.recvCueStatic;
+        savePersisted();
+        dom.recvCueStatic.classList.toggle("is-on", runtime.recvCueStatic);
+        if (runtime.mode === "receive") playReceiveCurrent();
+      });
+    }
+
+    if (dom.btnSendNextTwin) {
+      dom.btnSendNextTwin.addEventListener("click", () => {
+        advanceTwinsPair(false);
+        nextSendTarget();
+      });
+    }
+
+    if (dom.btnRecvNextTwin) {
+      dom.btnRecvNextTwin.addEventListener("click", () => {
+        advanceTwinsPair(false);
+        nextReceiveTarget();
+      });
+    }
+
     dom.btnRecvCheck.addEventListener("click", () => checkReceiveAnswer());
     dom.btnRecvReplay.addEventListener("click", () => playReceiveCurrent(0));
     dom.btnRecvSlower.addEventListener("click", () => playReceiveCurrent(-5));
@@ -1892,7 +2045,7 @@
     });
 
     dom.btnRecvHint.addEventListener("click", () => {
-      const target = runtime.recvTarget.toUpperCase();
+      const target = runtime.recvTarget.toUpperCase().replace(/\s+/g, "");
       runtime.recvHintCount = Math.min(target.length, runtime.recvHintCount + 1);
       const charsToShow = target.slice(0, runtime.recvHintCount).split("");
       const items = charsToShow.map((ch) => {
@@ -1915,11 +2068,12 @@
       const breakdown =
         target
           .split("")
-          .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+          .map((c) => (c === " " ? "/" : `${c}(${formatMorseDisplay(MORSE_MAP[c] || "")})`))
           .join(" ") + mnemonicWord;
-      dom.recvFeedback.textContent = `Answer: ${breakdown}`;
+      dom.recvFeedback.textContent =
+        runtime.recvScope === "phrases" ? `Answer: ${target}` : `Answer: ${breakdown}`;
       dom.recvFeedback.className = "feedback-banner";
-      if (runtime.recvScope === "words") {
+      if (runtime.recvScope === "words" || runtime.recvScope === "phrases") {
         dom.recvInput.value = target;
       }
       runtime.recvAnswered = true;
@@ -1929,7 +2083,7 @@
       if (e.key === "Enter") {
         e.preventDefault();
         checkReceiveAnswer();
-      } else if (e.key === " ") {
+      } else if (e.key === " " && runtime.recvScope !== "phrases") {
         e.preventDefault();
         playReceiveCurrent(0);
       }
@@ -1939,7 +2093,7 @@
       const btn = e.target.closest("[data-alpha]");
       if (!btn) return;
       const ch = btn.dataset.alpha;
-      if (runtime.recvScope === "letters") {
+      if (runtime.recvScope === "letters" || runtime.recvScope === "twins") {
         checkReceiveAnswer(ch);
       } else {
         dom.recvInput.value += ch;
@@ -2115,7 +2269,7 @@
           return;
         }
         if (
-          runtime.recvScope === "letters" &&
+          (runtime.recvScope === "letters" || runtime.recvScope === "twins") &&
           e.key.length === 1 &&
           !e.ctrlKey &&
           !e.metaKey &&
@@ -2462,6 +2616,13 @@
     runtime.recvTarget = pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", null);
     runtime.lampTarget = pickLampTarget();
     switchTopMode(runtime.topMode);
+
+    // Register offline PWA service worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
   }
 
   init();

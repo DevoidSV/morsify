@@ -183,6 +183,74 @@ class MorseAudioEngine {
     }
     this.timers.clear();
     this.stopLiveTone();
+    this.stopStatic();
+  }
+
+  /**
+   * Start subtle shortwave band-pass filtered radio static (QRM) while a transmission plays.
+   */
+  startStatic() {
+    if (this.muted || this.volume <= 0) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.stopStatic();
+
+    if (!this._staticBuffer) {
+      const length = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        // Gentle white noise with occasional soft atmospheric crackle
+        const crackle = Math.random() < 0.002 ? (Math.random() * 2 - 1) * 1.6 : 0;
+        data[i] = (Math.random() * 2 - 1) * 0.45 + crackle;
+      }
+      this._staticBuffer = buf;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = this._staticBuffer;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = Math.max(450, Math.min(1400, this.pitch * 1.35));
+    filter.Q.value = 1.4;
+
+    const gain = ctx.createGain();
+    const level = Math.max(0.008, this.volume * 0.055);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.06);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+
+    this._staticNode = src;
+    this._staticGain = gain;
+  }
+
+  /**
+   * Stop shortwave radio static cleanly.
+   */
+  stopStatic() {
+    if (this._staticNode) {
+      try {
+        this._staticNode.stop();
+        this._staticNode.disconnect();
+      } catch {
+        // Ignore already stopped
+      }
+      this._staticNode = null;
+    }
+    if (this._staticGain) {
+      try {
+        this._staticGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this._staticGain = null;
+    }
   }
 
   /**
@@ -203,13 +271,15 @@ class MorseAudioEngine {
   }
 
   /**
-   * Play a word or single character in Morse code with synchronized visual callbacks.
+   * Play a word, phrase, or single character in Morse code with synchronized visual callbacks.
    *
-   * @param {string} text - Letters/digits to play (spaces treated as word gaps)
+   * @param {string} text - Letters/digits/punctuation to play (spaces treated as word gaps)
    * @param {object} options
-   *   - wpm: number (default 15)
+   *   - wpm: number (default 15 — effective spacing speed)
+   *   - charWpm: number|null (optional faster character speed for Koch/Farnsworth Rhythm Mode)
    *   - farnsworthMultiplier: number (1 = standard 3-unit letter gap, 1.8 = wider beginner gap)
    *   - sound: boolean (default true)
+   *   - staticNoise: boolean (default false — subtle shortwave QRM radio hiss)
    *   - loop: boolean (default false)
    *   - loopPauseUnits: number (default 11 — realistic KTANE long pause between word repeats)
    *   - onSignal: (isOn: boolean, symbol: '.'|'-'|null, meta) => void
@@ -223,8 +293,10 @@ class MorseAudioEngine {
 
     const {
       wpm = 15,
+      charWpm = null,
       farnsworthMultiplier = 1.4,
       sound = true,
+      staticNoise = false,
       loop = false,
       loopPauseUnits = 11,
       timing = null,
@@ -234,15 +306,20 @@ class MorseAudioEngine {
       onComplete = () => {},
     } = options;
 
-    const unit = this.unitMs(wpm);
-    const ditMs = timing?.ditMs ?? unit;
-    const dahMs = timing?.dahMs ?? unit * 3;
-    const intraSymbolGap = timing?.intraSymbolGap ?? unit;
-    const letterGap = timing?.letterGap ?? Math.round(unit * 3 * farnsworthMultiplier);
-    const wordGap = timing?.wordGap ?? Math.round(unit * 7 * farnsworthMultiplier);
-    const loopGap = timing?.loopGap ?? Math.round(unit * loopPauseUnits);
+    const spacingUnit = this.unitMs(wpm);
+    const charUnit = this.unitMs(charWpm ? Math.max(wpm, charWpm) : wpm);
+    const ditMs = timing?.ditMs ?? charUnit;
+    const dahMs = timing?.dahMs ?? charUnit * 3;
+    const intraSymbolGap = timing?.intraSymbolGap ?? charUnit;
+    const letterGap = timing?.letterGap ?? Math.round(spacingUnit * 3 * farnsworthMultiplier);
+    const wordGap = timing?.wordGap ?? Math.round(spacingUnit * 7 * farnsworthMultiplier);
+    const loopGap = timing?.loopGap ?? Math.round(spacingUnit * loopPauseUnits);
 
     const chars = text.toUpperCase().split("");
+
+    if (staticNoise && sound) {
+      this.startStatic();
+    }
 
     do {
       if (token !== this.playbackToken) break;
@@ -294,6 +371,7 @@ class MorseAudioEngine {
     } while (loop && token === this.playbackToken);
 
     if (token === this.playbackToken) {
+      this.stopStatic();
       onSignal(false, null, {});
       onComplete();
     }
