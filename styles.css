@@ -131,74 +131,6 @@
   justify-content: center;
 }
 
-.voice-btn {
-  min-width: 34px;
-  justify-content: center;
-}
-
-.voice-btn.is-listening {
-  color: #ff9c94;
-  background: var(--coral-soft);
-  border-color: rgba(229, 98, 86, 0.5);
-  box-shadow: 0 0 12px rgba(229, 98, 86, 0.28);
-}
-
-.voice-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding: 0.58rem 0.9rem;
-  background: var(--bg-surface);
-  border: 1px solid rgba(229, 98, 86, 0.35);
-  border-radius: var(--radius-sm);
-  font-size: 0.82rem;
-  animation: fadeSlideIn 160ms ease-out;
-}
-
-.voice-bar.is-error {
-  border-color: rgba(229, 98, 86, 0.55);
-  background: var(--coral-soft);
-}
-
-.voice-bar-left,
-.voice-bar-right {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.voice-pulse-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--coral);
-  flex-shrink: 0;
-  animation: voicePulse 1.3s ease-in-out infinite;
-}
-
-@keyframes voicePulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.8); }
-}
-
-.voice-status-text {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.voice-heard {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: var(--amber-bright);
-}
-
-.voice-stop-btn {
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-}
-
 *,
 *::before,
 *::after {
@@ -1582,14 +1514,34 @@ select:focus-visible {
 }
 
 .stage-unlock-toast {
-  padding: 0.65rem 0.9rem;
-  border-radius: var(--radius-sm);
-  background: var(--emerald-soft);
-  border: 1px solid rgba(68, 199, 138, 0.4);
+  position: fixed;
+  top: 4.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  max-width: min(560px, calc(100vw - 1.5rem));
+  padding: 0.65rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-raised);
+  border: 1px solid rgba(68, 199, 138, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(68, 199, 138, 0.16);
   color: var(--emerald);
   font-size: 0.84rem;
   font-weight: 600;
-  animation: fadeSlideIn 200ms ease-out;
+  text-align: center;
+  pointer-events: none;
+  animation: toastSlideDown 200ms ease-out;
+}
+
+@keyframes toastSlideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 .learn-graduation-bar {
@@ -2027,36 +1979,36 @@ select:focus-visible {
 
 @media (max-width: 680px) {
   .header-inner {
-    padding: 0.65rem 0.75rem;
-    gap: 0.5rem 0.4rem;
+    padding: 0.42rem 0.65rem;
+    gap: 0.34rem 0.35rem;
     justify-content: space-between;
   }
 
   .brand {
     order: 1;
-    gap: 0.45rem;
+    gap: 0.38rem;
   }
 
   .brand-mark {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
   }
 
   .brand-title {
-    font-size: 0.92rem;
-    letter-spacing: 0.09em;
+    font-size: 0.84rem;
+    letter-spacing: 0.08em;
   }
 
   .header-actions {
     order: 2;
-    gap: 0.3rem;
+    gap: 0.25rem;
   }
 
   .icon-btn {
-    padding: 0 0.5rem;
-    font-size: 0.74rem;
-    height: 32px;
+    padding: 0 0.44rem;
+    font-size: 0.72rem;
+    height: 28px;
   }
 
   .mode-nav {
@@ -2064,13 +2016,13 @@ select:focus-visible {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    padding: 3px;
+    padding: 2px;
   }
 
   .mode-tab {
     justify-content: center;
-    padding: 0.52rem 0.5rem;
-    font-size: 0.85rem;
+    padding: 0.34rem 0.45rem;
+    font-size: 0.8rem;
     white-space: nowrap;
   }
 
@@ -2078,28 +2030,28 @@ select:focus-visible {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    padding: 3px;
+    padding: 2px;
   }
 
   .practice-pill {
     justify-content: center;
-    padding: 0.44rem 0.35rem;
-    font-size: 0.78rem;
+    padding: 0.34rem 0.3rem;
+    font-size: 0.76rem;
     white-space: nowrap;
   }
 
   .app-main {
-    padding: 0.65rem 0.75rem max(2rem, env(safe-area-inset-bottom));
-    gap: 0.75rem;
+    padding: 0.55rem 0.7rem max(2rem, env(safe-area-inset-bottom));
+    gap: 0.65rem;
   }
 
   .mode-panel {
-    gap: 0.7rem;
+    gap: 0.6rem;
   }
 
   .stage-toolbar {
     justify-content: space-between;
-    gap: 0.45rem 0.5rem;
+    gap: 0.4rem 0.45rem;
   }
 
   .cue-toggles {
@@ -2121,8 +2073,8 @@ select:focus-visible {
   }
 
   .stage-card {
-    padding: 0.9rem 0.8rem;
-    gap: 0.7rem;
+    padding: 0.85rem 0.75rem;
+    gap: 0.65rem;
     border-radius: 14px;
   }
 
@@ -2145,21 +2097,19 @@ select:focus-visible {
   }
 
   .receive-visual-tape {
-    min-height: 20px;
+    min-height: 22px;
     font-size: 1.05rem;
     letter-spacing: 0.16em;
-  }
-
-  .receive-visual-tape:empty {
-    min-height: 0;
   }
 
   .recv-hint-img {
     height: 52px;
   }
 
-  .feedback-banner:empty {
-    display: none;
+  .feedback-banner {
+    min-height: 22px;
+    font-size: 0.82rem;
+    line-height: 1.3;
   }
 
   .morse-buffer {
@@ -2438,49 +2388,4 @@ select:focus-visible {
   .dev-btn-grid {
     grid-template-columns: 1fr;
   }
-}
-
-/* ==========================================================================
-   5-Second Practice Countdown Timer Bar
-   ========================================================================== */
-.practice-timer-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  margin-bottom: 0.35rem;
-}
-
-.practice-timer-track {
-  flex: 1;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-surface-recessed);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-}
-
-.practice-timer-fill {
-  height: 100%;
-  width: 100%;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--amber), var(--amber-bright));
-  transform-origin: left center;
-}
-
-.practice-timer-bar.is-urgent .practice-timer-fill {
-  background: var(--crimson);
-}
-
-.practice-timer-text {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--amber-bright);
-  min-width: 3.1ch;
-  text-align: right;
-}
-
-.practice-timer-bar.is-urgent .practice-timer-text {
-  color: var(--crimson);
 }

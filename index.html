@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body>
   <header class="app-header">
@@ -58,14 +58,6 @@
       </nav>
 
       <div class="header-actions">
-        <button id="btn-voice" class="icon-btn voice-btn" type="button" aria-pressed="false" aria-label="Toggle voice input" title="Voice input (say dot/dash or letters)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
-            <path d="M5 10a7 7 0 0 0 14 0"></path>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
-          </svg>
-          <span class="hide-mobile" id="voice-btn-label">Voice</span>
-        </button>
         <button id="btn-theme" class="icon-btn theme-btn" type="button" aria-label="Switch to light mode" title="Toggle light / dark mode">
           <svg id="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
@@ -114,18 +106,6 @@
   </header>
 
   <main class="app-main">
-    <!-- Live Voice Input Status Bar (shown when mic is active or on error) -->
-    <div id="voice-bar" class="voice-bar" hidden aria-live="polite">
-      <div class="voice-bar-left">
-        <span id="voice-pulse-dot" class="voice-pulse-dot" aria-hidden="true"></span>
-        <span id="voice-status-text" class="voice-status-text">Listening…</span>
-      </div>
-      <div class="voice-bar-right">
-        <span id="voice-heard" class="voice-heard"></span>
-        <button id="btn-voice-stop" class="subtle-btn voice-stop-btn" type="button">Stop Mic</button>
-      </div>
-    </div>
-
     <!-- Practice Mode Sub-Bar (shown only in Practice mode) -->
     <div id="practice-subbar" class="practice-subbar" hidden>
       <div class="practice-pills" role="tablist" aria-label="Practice drills">
@@ -194,8 +174,6 @@
           <button id="send-hint-off" type="button" data-hint-mode="off">Off</button>
         </div>
 
-        <button id="send-opt-timer" class="toggle-chip" type="button" data-timer-toggle aria-pressed="false" title="5-second countdown per target; expiring reduces proficiency">5s Timer</button>
-
         <div class="stat-strip">
           <span class="stat-item">Streak <strong id="send-streak">0</strong></span>
           <span class="stat-item">Accuracy <strong id="send-accuracy">—</strong></span>
@@ -203,10 +181,6 @@
       </div>
 
       <div id="send-stage" class="stage-card">
-        <div id="send-timer-bar" class="practice-timer-bar" hidden aria-live="off">
-          <div class="practice-timer-track"><div id="send-timer-fill" class="practice-timer-fill"></div></div>
-          <span id="send-timer-text" class="practice-timer-text">5.0s</span>
-        </div>
         <div class="prompt-display">
           <span class="prompt-label" id="send-prompt-label">Tap this letter in Morse</span>
           <div id="send-target" class="target-char" aria-live="polite">A</div>
@@ -279,7 +253,6 @@
           <button id="recv-cue-sound" class="toggle-chip is-on" type="button">Audio</button>
           <button id="recv-cue-light" class="toggle-chip is-on" type="button">Signal Light</button>
           <button id="recv-cue-dots" class="toggle-chip" type="button">Show Dots/Dashes</button>
-          <button id="recv-opt-timer" class="toggle-chip" type="button" data-timer-toggle aria-pressed="false" title="5-second countdown after signal plays; expiring reduces proficiency">5s Timer</button>
         </div>
 
         <div class="stat-strip">
@@ -289,10 +262,6 @@
       </div>
 
       <div id="recv-stage" class="stage-card">
-        <div id="recv-timer-bar" class="practice-timer-bar" hidden aria-live="off">
-          <div class="practice-timer-track"><div id="recv-timer-fill" class="practice-timer-fill"></div></div>
-          <span id="recv-timer-text" class="practice-timer-text">5.0s</span>
-        </div>
         <div class="signal-beacon-wrap">
           <span class="prompt-label" id="recv-prompt-label">Listen &amp; type the letter</span>
           <div id="recv-beacon" class="signal-beacon" aria-hidden="true"></div>
@@ -351,10 +320,6 @@
       </div>
 
       <div id="lamp-stage" class="stage-card">
-        <div id="lamp-timer-bar" class="practice-timer-bar" hidden aria-live="off">
-          <div class="practice-timer-track"><div id="lamp-timer-fill" class="practice-timer-fill"></div></div>
-          <span id="lamp-timer-text" class="practice-timer-text">5.0s</span>
-        </div>
         <div id="lamp-workspace" class="lamp-workspace has-ktane-list">
           <div class="lamp-main-col">
             <div class="ktane-housing">
@@ -379,7 +344,6 @@
               <button id="lamp-opt-loop-ind" class="toggle-chip is-on" type="button">Loop Start Pulse</button>
               <button id="lamp-opt-tape" class="toggle-chip" type="button">Show Live Tape</button>
               <button id="lamp-opt-audio" class="toggle-chip" type="button">Add Audio</button>
-              <button id="lamp-opt-timer" class="toggle-chip" type="button" data-timer-toggle aria-pressed="false" title="5-second countdown; expiring reduces proficiency">5s Timer</button>
             </div>
 
             <div class="ktane-scratchpad">
@@ -696,7 +660,6 @@
   <script src="morse-data.js?v=13"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
-  <script src="voice-engine.js?v=3"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
