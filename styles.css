@@ -2061,8 +2061,8 @@ select:focus-visible {
   }
 
   .toggle-chip {
-    padding: 0.28rem 0.62rem;
-    font-size: 0.75rem;
+    padding: 0.24rem 0.5rem;
+    font-size: 0.72rem;
   }
 
   .stat-strip {
@@ -2379,9 +2379,11 @@ select:focus-visible {
   margin-top: 0.5rem;
 }
 
-.dev-force-row .text-input {
+.dev-force-row .decode-input {
   flex: 1;
   min-width: 0;
+  font-size: 0.88rem;
+  padding: 0.45rem 0.7rem;
 }
 
 @media (max-width: 520px) {

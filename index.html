@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
   <header class="app-header">
@@ -264,8 +264,8 @@
         <div class="cue-toggles" role="group" aria-label="Receive cues">
           <button id="recv-cue-sound" class="toggle-chip is-on" type="button">Audio</button>
           <button id="recv-cue-light" class="toggle-chip is-on" type="button">Signal Light</button>
-          <button id="recv-cue-dots" class="toggle-chip" type="button">Show Dots/Dashes</button>
-          <button id="recv-cue-static" class="toggle-chip" type="button" title="Subtle shortwave radio static (QRM) during transmissions">Radio Static</button>
+          <button id="recv-cue-dots" class="toggle-chip" type="button"><span class="hide-mobile">Show </span>Dots/Dashes</button>
+          <button id="recv-cue-static" class="toggle-chip" type="button" title="Subtle shortwave radio static (QRM) during transmissions"><span class="hide-mobile">Radio </span>Static</button>
         </div>
 
         <div class="stat-strip">
@@ -660,9 +660,9 @@
           <div class="dev-force-row">
             <input
               id="dev-force-input"
-              class="text-input"
+              class="decode-input"
               type="text"
-              placeholder="Force target (e.g. Z, ?, 5, or SHELL)…"
+              placeholder="Force target (e.g. Z, ?, 5, or SOS SHIP)…"
               autocomplete="off"
               autocapitalize="characters"
             />
@@ -684,6 +684,6 @@
   <script src="morse-data.js?v=14"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=8"></script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

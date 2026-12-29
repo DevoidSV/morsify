@@ -1903,8 +1903,13 @@
       dom.valWpm.textContent = `${persisted.wpm} WPM`;
       dom.sliderPitch.value = String(persisted.pitch);
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
+      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = false;
       dom.chkNumbers.checked = false;
       if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
+      runtime.recvCueStatic = false;
+      if (dom.recvCueStatic) dom.recvCueStatic.classList.remove("is-on");
+      runtime.twinsIndex = 0;
+      runtime.twinsStreak = 0;
 
       switchTopMode("learn");
       dom.modalSettings.classList.remove("is-open");
@@ -1928,6 +1933,10 @@
       btn.addEventListener("click", () => {
         runtime.sendScope = btn.dataset.sendScope;
         updateSegmented("[data-send-scope]", "sendScope", runtime.sendScope);
+        if (runtime.topMode === "learn") {
+          runtime.practiceMode = "send";
+          switchTopMode("practice");
+        }
         nextSendTarget();
       });
     });
@@ -1990,6 +1999,10 @@
       btn.addEventListener("click", () => {
         runtime.recvScope = btn.dataset.recvScope;
         updateSegmented("[data-recv-scope]", "recvScope", runtime.recvScope);
+        if (runtime.topMode === "learn") {
+          runtime.practiceMode = "receive";
+          switchTopMode("practice");
+        }
         nextReceiveTarget();
       });
     });
@@ -2528,24 +2541,30 @@
       closeAndRefresh("DEV: Populated random partial mastery across A–Z!");
     });
 
-    // 11. Force Target (letter, digit, punctuation, or word)
+    // 11. Force Target (letter, digit, punctuation, word, or phrase)
     const applyForceTarget = () => {
-      const raw = (dom.devForceInput.value || "").trim().toUpperCase();
+      const raw = (dom.devForceInput.value || "").trim().replace(/\s+/g, " ").toUpperCase();
       if (!raw) return;
-      const valid = raw.split("").every((c) => Boolean(MORSE_MAP[c]));
+      const valid = raw.split("").every((c) => c === " " || Boolean(MORSE_MAP[c]));
       if (!valid) {
         showStageUnlockToast(`DEV: "${raw}" contains unsupported Morse characters.`);
         return;
       }
       dom.modalDev.classList.remove("is-open");
       if (runtime.mode === "send") {
-        runtime.sendScope = raw.length > 1 ? "words" : "letters";
+        const cleanSend = raw.replace(/\s+/g, "");
+        runtime.sendScope = cleanSend.length > 1 ? "words" : "letters";
         updateSegmented("[data-send-scope]", "sendScope", runtime.sendScope);
-        nextSendTarget(raw);
+        nextSendTarget(cleanSend);
       } else if (runtime.mode === "receive") {
-        runtime.recvScope = raw.length > 1 ? "words" : "letters";
+        runtime.recvScope = raw.includes(" ") ? "phrases" : raw.length > 1 ? "words" : "letters";
         updateSegmented("[data-recv-scope]", "recvScope", runtime.recvScope);
-        nextReceiveTarget(raw);
+        runtime.recvTarget = raw;
+        runtime.recvAnswered = false;
+        dom.recvInput.value = "";
+        dom.recvInputRow.hidden = runtime.recvScope === "letters";
+        renderReceiveAlphaGrid();
+        playReceiveCurrent();
       } else if (runtime.mode === "lamp") {
         runtime.lampTarget = raw;
         runtime.lampHintCount = 0;
@@ -2577,7 +2596,12 @@
       runtime.recvStreak = 0;
       runtime.recvHits = 0;
       runtime.recvTotal = 0;
+      runtime.recvCueStatic = false;
+      runtime.twinsIndex = 0;
+      runtime.twinsStreak = 0;
+      if (dom.recvCueStatic) dom.recvCueStatic.classList.remove("is-on");
       dom.lampSolved.textContent = "0";
+      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = false;
       dom.chkNumbers.checked = false;
       if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
       switchTopMode("learn");
