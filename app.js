@@ -150,6 +150,7 @@
     sendStreak: 0,
     sendHits: 0,
     sendTotal: 0,
+    sendPromptShownAt: 0,
 
     // Single telegraph key state
     keyDownAt: 0,
@@ -800,6 +801,7 @@
     if (fromLearn) return;
 
     if (newMode === "send") {
+      runtime.sendPromptShownAt = performance.now();
       renderSendPrompt();
     } else if (newMode === "receive") {
       runtime.recvSignalFinishedAt = 0;
@@ -903,6 +905,7 @@
     renderTwinsBars();
     dom.sendFeedback.textContent = "";
     dom.sendFeedback.className = "feedback-banner";
+    runtime.sendPromptShownAt = performance.now();
     renderSendPrompt();
   }
 
@@ -1017,7 +1020,20 @@
       runtime.sendHits += 1;
       runtime.sendTotal += 1;
       runtime.sendStreak += 1;
-      recordResult(ch, "send", true);
+
+      // Silent background response-time mastery adjustment (matches Receive mode):
+      //  <= 12s -> positive mastery
+      //  12s..60s -> negative mastery (hesitant recall, schedule extra drills)
+      //  > 60s -> user took a break (neutral, no mastery change)
+      const elapsedMs =
+        runtime.sendPromptShownAt > 0
+          ? performance.now() - runtime.sendPromptShownAt
+          : 0;
+      if (elapsedMs <= RECV_BREAK_THRESHOLD_MS) {
+        const isFastEnough = elapsedMs <= RECV_FAST_THRESHOLD_MS;
+        recordResult(ch, "send", isFastEnough);
+      }
+
       if (runtime.sendScope === "twins") recordTwinsOutcome(true);
       flashStage(dom.sendStage, "ok");
       audio.playFeedback("ok", 85);
@@ -1033,6 +1049,7 @@
           runtime.sendBuffer = "";
           runtime.sendMissedCurrent = false;
           runtime.sendLocked = false;
+          runtime.sendPromptShownAt = performance.now();
           renderSendPrompt();
         }, 240);
       } else {
