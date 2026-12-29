@@ -42,6 +42,7 @@
       freePool: [...ALL_LETTERS], // Independent pool for Practice mode
       includeNumbers: false, // Opt-in: disabled by default
       includePunctuation: false, // Opt-in: disabled by default
+      timedMode: false, // Optional 5-second countdown timer per target
       wpm: 15,
       pitch: 650,
       volume: 70,
@@ -76,6 +77,7 @@
           : 0;
       const includeNumbers = Boolean(parsed.includeNumbers);
       const includePunctuation = Boolean(parsed.includePunctuation);
+      const timedMode = Boolean(parsed.timedMode);
       const freePool =
         Array.isArray(parsed.freePool) && parsed.freePool.length > 0
           ? parsed.freePool.filter((c) => MORSE_MAP[c])
@@ -95,6 +97,7 @@
         guidedStage,
         includeNumbers,
         includePunctuation,
+        timedMode,
         freePool,
         activePool,
         devMode: Boolean(parsed.devMode),
@@ -115,11 +118,19 @@
     }
   }
 
+  const PRACTICE_TIMER_MS = 5000;
+
   const runtime = {
     topMode: persisted.guidedMode ? "learn" : "practice", // "learn" | "practice"
     practiceMode: "send", // "send" | "receive" | "lamp"
     learnTurnCount: 0,
     mode: "send", // active panel: "send" | "receive" | "lamp"
+
+    // 5-second practice countdown timer
+    timerRaf: null,
+    timerDeadline: 0,
+    timerMode: null,
+    timerGen: 0,
 
     // Send mode
     sendScope: "letters", // "letters" | "words"
@@ -326,6 +337,17 @@
     devStateSummary: $("dev-state-summary"),
     devForceInput: $("dev-force-input"),
     devForceBtn: $("dev-force-btn"),
+
+    // 5-second practice countdown bars
+    sendTimerBar: $("send-timer-bar"),
+    sendTimerFill: $("send-timer-fill"),
+    sendTimerText: $("send-timer-text"),
+    recvTimerBar: $("recv-timer-bar"),
+    recvTimerFill: $("recv-timer-fill"),
+    recvTimerText: $("recv-timer-text"),
+    lampTimerBar: $("lamp-timer-bar"),
+    lampTimerFill: $("lamp-timer-fill"),
+    lampTimerText: $("lamp-timer-text"),
   };
 
   // =========================================================================
@@ -540,6 +562,177 @@
 
     renderGuidedBar();
     renderMasteryStrip();
+  }
+
+  // =========================================================================
+  // 5-Second Practice Countdown Timer & Proficiency Penalty
+  // =========================================================================
+
+  function getTimerEls(mode) {
+    if (mode === "send") {
+      return { bar: dom.sendTimerBar, fill: dom.sendTimerFill, text: dom.sendTimerText };
+    }
+    if (mode === "receive") {
+      return { bar: dom.recvTimerBar, fill: dom.recvTimerFill, text: dom.recvTimerText };
+    }
+    if (mode === "lamp") {
+      return { bar: dom.lampTimerBar, fill: dom.lampTimerFill, text: dom.lampTimerText };
+    }
+    return null;
+  }
+
+  function resetTimerBarVisual(mode) {
+    const els = getTimerEls(mode);
+    if (!els || !els.bar) return;
+    els.bar.hidden = !persisted.timedMode;
+    els.bar.classList.remove("is-urgent");
+    els.fill.style.width = "100%";
+    els.text.textContent = `${(PRACTICE_TIMER_MS / 1000).toFixed(1)}s`;
+  }
+
+  function syncTimerToggles() {
+    document.querySelectorAll("[data-timer-toggle]").forEach((btn) => {
+      btn.classList.toggle("is-on", persisted.timedMode);
+      btn.setAttribute("aria-pressed", String(persisted.timedMode));
+    });
+    ["send", "receive", "lamp"].forEach((m) => resetTimerBarVisual(m));
+  }
+
+  function stopPracticeTimer() {
+    runtime.timerGen += 1;
+    if (runtime.timerRaf) {
+      cancelAnimationFrame(runtime.timerRaf);
+      runtime.timerRaf = null;
+    }
+    runtime.timerMode = null;
+  }
+
+  /**
+   * Reduce proficiency for each unique character in `chars` when the 5s timer expires.
+   * Increments misses, decrements hits (down to 0), and resets streak so the mastery bar visibly drops.
+   */
+  function penalizeTimeout(chars, direction) {
+    const unique = [...new Set(chars.map((c) => c.toUpperCase()))];
+    for (const ch of unique) {
+      if (!MORSE_MAP[ch]) continue;
+      if (!persisted.stats[ch]) {
+        persisted.stats[ch] = {
+          send: { hits: 0, misses: 0, streak: 0 },
+          receive: { hits: 0, misses: 0, streak: 0 },
+        };
+      }
+      const bucket = persisted.stats[ch][direction];
+      bucket.misses += 1;
+      bucket.hits = Math.max(0, bucket.hits - 1);
+      bucket.streak = 0;
+    }
+    savePersisted();
+    renderGuidedBar();
+    renderMasteryStrip();
+  }
+
+  function startPracticeTimer(mode) {
+    stopPracticeTimer();
+    const els = getTimerEls(mode);
+    if (!els || !els.bar) return;
+    els.bar.hidden = !persisted.timedMode;
+    if (!persisted.timedMode || runtime.mode !== mode || isModalOpen()) return;
+
+    const gen = runtime.timerGen;
+    runtime.timerMode = mode;
+    runtime.timerDeadline = performance.now() + PRACTICE_TIMER_MS;
+    els.bar.classList.remove("is-urgent");
+
+    const tick = (now) => {
+      if (gen !== runtime.timerGen || !persisted.timedMode || runtime.mode !== mode) {
+        return;
+      }
+      if (isModalOpen()) {
+        stopPracticeTimer();
+        resetTimerBarVisual(mode);
+        return;
+      }
+      const remaining = Math.max(0, runtime.timerDeadline - now);
+      const pct = (remaining / PRACTICE_TIMER_MS) * 100;
+      els.fill.style.width = `${pct.toFixed(1)}%`;
+      els.text.textContent = `${(remaining / 1000).toFixed(1)}s`;
+      els.bar.classList.toggle("is-urgent", remaining <= 1500);
+
+      if (remaining <= 0) {
+        runtime.timerRaf = null;
+        handlePracticeTimeout(mode, gen);
+        return;
+      }
+      runtime.timerRaf = requestAnimationFrame(tick);
+    };
+
+    runtime.timerRaf = requestAnimationFrame(tick);
+  }
+
+  function handlePracticeTimeout(mode, gen) {
+    if (gen !== runtime.timerGen || !persisted.timedMode || runtime.mode !== mode || isModalOpen()) {
+      return;
+    }
+
+    if (mode === "send") {
+      if (runtime.sendLocked) return;
+      runtime.sendLocked = true;
+      runtime.sendTotal += 1;
+      runtime.sendStreak = 0;
+      runtime.sendMissedCurrent = true;
+      const ch = getCurrentSendChar();
+      const expected = MORSE_MAP[ch] || "";
+      penalizeTimeout([ch], "send");
+      flashStage(dom.sendStage, "err");
+      audio.playFeedback("err");
+      dom.sendFeedback.textContent = `Time’s up! ${ch} is ${formatMorseDisplay(expected)} — proficiency reduced`;
+      dom.sendFeedback.className = "feedback-banner is-err";
+      dom.sendStreak.textContent = "0";
+      dom.sendAccuracy.textContent = formatAccuracy(runtime.sendHits, runtime.sendTotal);
+      if (persisted.hintMode !== "off") {
+        populateSendHint(ch);
+      }
+      setTimeout(() => {
+        if (runtime.mode !== "send") return;
+        if (runtime.topMode === "learn") advanceLearnStep();
+        else nextSendTarget();
+      }, 950);
+    } else if (mode === "receive") {
+      if (runtime.recvAnswered) return;
+      runtime.recvAnswered = true;
+      runtime.recvTotal += 1;
+      runtime.recvStreak = 0;
+      const target = runtime.recvTarget.toUpperCase();
+      penalizeTimeout(target.split(""), "receive");
+      flashStage(dom.recvStage, "err");
+      audio.playFeedback("err");
+      const breakdown = target
+        .split("")
+        .map((c) => `${c}(${formatMorseDisplay(MORSE_MAP[c])})`)
+        .join(" ");
+      dom.recvFeedback.textContent = `Time’s up! Answer was ${target} (${breakdown}) — proficiency reduced`;
+      dom.recvFeedback.className = "feedback-banner is-err";
+      dom.recvStreak.textContent = "0";
+      dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
+      setTimeout(() => {
+        if (runtime.mode !== "receive") return;
+        if (runtime.topMode === "learn") advanceLearnStep();
+        else nextReceiveTarget();
+      }, 1150);
+    } else if (mode === "lamp") {
+      if (runtime.lampSolvedCurrent || !runtime.lampRunning) return;
+      stopLampLoop();
+      const target = runtime.lampTarget.toUpperCase();
+      penalizeTimeout(target.split(""), "receive");
+      flashStage(dom.lampStage, "err");
+      audio.playFeedback("err");
+      dom.lampFeedback.textContent = `Time’s up! Word was ${target} — proficiency reduced`;
+      dom.lampFeedback.className = "feedback-banner is-err";
+      setTimeout(() => {
+        if (runtime.mode !== "lamp") return;
+        nextLampSignal();
+      }, 1300);
+    }
   }
 
   function flashStage(el, kind) {
@@ -853,6 +1046,7 @@
   }
 
   function switchMode(newMode, fromLearn = false) {
+    stopPracticeTimer();
     clearLampCountdown();
     audio.stopAll();
     dom.recvBeacon.classList.remove("is-lit");
@@ -876,9 +1070,11 @@
 
     if (newMode === "send") {
       renderSendPrompt();
+      startPracticeTimer("send");
     } else if (newMode === "receive") {
       dom.recvInputRow.hidden = runtime.recvScope === "letters";
       renderReceiveAlphaGrid();
+      resetTimerBarVisual("receive");
       playReceiveCurrent();
     } else if (newMode === "lamp") {
       startLampLoop();
@@ -896,6 +1092,7 @@
   }
 
   function nextSendTarget(forcedChar = null) {
+    stopPracticeTimer();
     runtime.sendBuffer = "";
     runtime.sendWordIndex = 0;
     runtime.sendMissedCurrent = false;
@@ -925,6 +1122,9 @@
     dom.sendFeedback.textContent = "";
     dom.sendFeedback.className = "feedback-banner";
     renderSendPrompt();
+    if (runtime.mode === "send") {
+      startPracticeTimer("send");
+    }
   }
 
   function renderSendPrompt() {
@@ -1031,6 +1231,7 @@
 
     if (runtime.sendBuffer === expected) {
       // Exact match!
+      stopPracticeTimer();
       runtime.sendLocked = true;
       runtime.sendHits += 1;
       runtime.sendTotal += 1;
@@ -1051,6 +1252,7 @@
           runtime.sendMissedCurrent = false;
           runtime.sendLocked = false;
           renderSendPrompt();
+          if (runtime.mode === "send") startPracticeTimer("send");
         }, 240);
       } else {
         dom.sendFeedback.textContent =
@@ -1181,6 +1383,8 @@
     dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
 
     if (runtime.mode === "receive") {
+      stopPracticeTimer();
+      resetTimerBarVisual("receive");
       playReceiveCurrent();
     }
   }
@@ -1213,6 +1417,11 @@
           dom.recvTape.textContent = [...tapeChunks, currentChunk].join("  ");
         }
       },
+      onComplete: () => {
+        if (runtime.mode === "receive" && !runtime.recvAnswered) {
+          startPracticeTimer("receive");
+        }
+      },
     });
   }
 
@@ -1239,6 +1448,7 @@
     runtime.recvTotal += 1;
 
     if (guess === target) {
+      stopPracticeTimer();
       runtime.recvAnswered = true;
       runtime.recvHits += 1;
       runtime.recvStreak += 1;
@@ -1447,9 +1657,13 @@
         }
       },
     });
+    if (runtime.mode === "lamp") {
+      startPracticeTimer("lamp");
+    }
   }
 
   function stopLampLoop() {
+    stopPracticeTimer();
     runtime.lampRunning = false;
     audio.stopAll();
     dom.ktaneBulb.classList.remove("is-lit");
@@ -2607,7 +2821,21 @@
     syncAudioSettings();
     applyKeyerStyle(persisted.keyerStyle);
     updateSegmented("[data-hint-mode]", "hintMode", persisted.hintMode);
+    syncTimerToggles();
     dom.lampSolved.textContent = String(persisted.lampSolved);
+
+    document.querySelectorAll("[data-timer-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        persisted.timedMode = !persisted.timedMode;
+        savePersisted();
+        syncTimerToggles();
+        if (persisted.timedMode) {
+          startPracticeTimer(runtime.mode);
+        } else {
+          stopPracticeTimer();
+        }
+      });
+    });
 
     renderReferenceChart();
     renderLampKeyboard();

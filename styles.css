@@ -2439,3 +2439,48 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   5-Second Practice Countdown Timer Bar
+   ========================================================================== */
+.practice-timer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  margin-bottom: 0.35rem;
+}
+
+.practice-timer-track {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.practice-timer-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--amber), var(--amber-bright));
+  transform-origin: left center;
+}
+
+.practice-timer-bar.is-urgent .practice-timer-fill {
+  background: var(--crimson);
+}
+
+.practice-timer-text {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--amber-bright);
+  min-width: 3.1ch;
+  text-align: right;
+}
+
+.practice-timer-bar.is-urgent .practice-timer-text {
+  color: var(--crimson);
+}
