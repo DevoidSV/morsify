@@ -15,6 +15,7 @@
     COMMON_WORDS,
     getStagePool,
     getStageReadiness,
+    getWeakLetters,
     formatMorseDisplay,
     pickAdaptiveChar,
     pickWord,
@@ -236,6 +237,7 @@
 
     // Mastery strip & Guided Path
     masteryTitle: $("mastery-title"),
+    masteryLegend: $("mastery-legend"),
     masteryGrid: $("mastery-grid"),
     guidedBar: $("guided-bar"),
     guidedStageLabel: $("guided-stage-label"),
@@ -527,7 +529,13 @@
         runtime.sendTarget
       );
     } else {
-      runtime.sendTarget = pickWord(COMMON_WORDS, persisted.activePool, runtime.sendTarget);
+      runtime.sendTarget = pickWord(
+        COMMON_WORDS,
+        persisted.activePool,
+        runtime.sendTarget,
+        persisted.stats,
+        "send"
+      );
     }
 
     dom.sendFeedback.textContent = "";
@@ -749,7 +757,13 @@
         runtime.recvTarget
       );
     } else {
-      runtime.recvTarget = pickWord(COMMON_WORDS, persisted.activePool, runtime.recvTarget);
+      runtime.recvTarget = pickWord(
+        COMMON_WORDS,
+        persisted.activePool,
+        runtime.recvTarget,
+        persisted.stats,
+        "receive"
+      );
     }
 
     dom.recvInputRow.hidden = runtime.recvScope === "letters";
@@ -866,7 +880,13 @@
       return pickWord(KTANE_WORDS, ALL_LETTERS, runtime.lampTarget);
     }
     if (runtime.lampBank === "common") {
-      return pickWord(COMMON_WORDS, persisted.activePool, runtime.lampTarget);
+      return pickWord(
+        COMMON_WORDS,
+        persisted.activePool,
+        runtime.lampTarget,
+        persisted.stats,
+        "receive"
+      );
     }
     return pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", runtime.lampTarget);
   }
@@ -1091,6 +1111,14 @@
     dom.masteryTitle.textContent = `Active Pool Mastery (${persisted.activePool.length} ${
       persisted.includeNumbers ? "Characters" : "Letters"
     })`;
+
+    const weak = getWeakLetters(persisted.activePool, persisted.stats, 4);
+    if (dom.masteryLegend) {
+      dom.masteryLegend.textContent =
+        weak.length > 0
+          ? `Focusing extra drills & words on: ${weak.join(", ")}`
+          : "Click any active letter to practice it now";
+    }
 
     dom.masteryGrid.innerHTML = chars
       .map((ch) => {

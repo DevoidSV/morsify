@@ -244,9 +244,37 @@ function pickAdaptiveChar(activePool, statsMap, direction, lastChar) {
 }
 
 /**
- * Pick a word from a bank whose letters are all in the active pool.
+ * Return up to maxCount letters in activePool where the user has made mistakes,
+ * ordered weakest-first, so the UI can show which letters the trainer is focusing on.
  */
-function pickWord(bank, activePool, lastWord) {
+function getWeakLetters(activePool, statsMap, maxCount = 3) {
+  if (!statsMap) return [];
+  const scored = [];
+  for (const ch of activePool) {
+    const rec = statsMap[ch];
+    if (!rec) continue;
+    const hits = (rec.send?.hits || 0) + (rec.receive?.hits || 0);
+    const misses = (rec.send?.misses || 0) + (rec.receive?.misses || 0);
+    if (misses === 0) continue;
+    const acc = hits / (hits + misses);
+    const streakBroken = (rec.send?.streak === 0 && (rec.send?.misses || 0) > 0) ||
+      (rec.receive?.streak === 0 && (rec.receive?.misses || 0) > 0);
+    // Only flag as weak if accuracy < 85% or streak was just broken
+    if (acc < 0.85 || streakBroken) {
+      const score = (1 - acc) * 5 + Math.min(3, misses * 0.6) + (streakBroken ? 1.2 : 0);
+      scored.push({ ch, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, maxCount).map((s) => s.ch);
+}
+
+/**
+ * Pick a word from a bank whose letters are all in the active pool.
+ * When statsMap is provided, strongly prioritizes words containing letters
+ * the user has made mistakes on (and newly unlocked letters).
+ */
+function pickWord(bank, activePool, lastWord, statsMap = null, direction = "both") {
   const poolSet = new Set(activePool);
   let eligible = bank.filter(
     (w) => w !== lastWord && w.split("").every((ch) => poolSet.has(ch))
@@ -258,7 +286,55 @@ function pickWord(bank, activePool, lastWord) {
     eligible = bank.filter((w) => w !== lastWord);
   }
   if (eligible.length === 0) return bank[0];
-  return eligible[Math.floor(Math.random() * eligible.length)];
+
+  if (!statsMap || eligible.length === 1) {
+    return eligible[Math.floor(Math.random() * eligible.length)];
+  }
+
+  const charNeed = (ch) => {
+    const rec = statsMap[ch];
+    if (!rec) return 1.8; // unseen letter
+    let hits = 0;
+    let misses = 0;
+    let streak = 0;
+    if (direction === "both") {
+      hits = (rec.send?.hits || 0) + (rec.receive?.hits || 0);
+      misses = (rec.send?.misses || 0) + (rec.receive?.misses || 0);
+      streak = Math.min(rec.send?.streak || 0, rec.receive?.streak || 0);
+    } else {
+      hits = rec[direction]?.hits || 0;
+      misses = rec[direction]?.misses || 0;
+      streak = rec[direction]?.streak || 0;
+    }
+    const total = hits + misses;
+    if (total === 0) return 1.8;
+    const acc = hits / total;
+    const mistakeBoost = misses > 0 ? (1 - acc) * 8.0 + Math.min(4.0, misses * 0.9) : 0;
+    const brokenStreakBoost = misses > 0 && streak === 0 ? 2.5 : 0;
+    const newLetterBoost = hits < 3 ? 1.6 : 0;
+    return 0.4 + mistakeBoost + brokenStreakBoost + newLetterBoost;
+  };
+
+  const weights = eligible.map((word) => {
+    const uniqueChars = [...new Set(word.split(""))];
+    // Average + max letter need so words containing a weak letter get strongly favored
+    let sum = 0;
+    let maxNeed = 0;
+    for (const ch of uniqueChars) {
+      const n = charNeed(ch);
+      sum += n;
+      if (n > maxNeed) maxNeed = n;
+    }
+    return Math.max(0.4, (sum / uniqueChars.length) * 0.45 + maxNeed * 0.85);
+  });
+
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  let r = Math.random() * totalWeight;
+  for (let i = 0; i < eligible.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return eligible[i];
+  }
+  return eligible[eligible.length - 1];
 }
 
 /**
@@ -298,6 +374,7 @@ window.MorseData = {
   COMMON_WORDS,
   getStagePool,
   getStageReadiness,
+  getWeakLetters,
   formatMorseDisplay,
   encodeWord,
   pickAdaptiveChar,
