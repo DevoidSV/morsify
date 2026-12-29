@@ -177,14 +177,15 @@ function getStagePool(stageIndex) {
 }
 
 /**
- * Check how many letters in the current stage have reached beginner readiness (>= 55% mastery, ~3 hits).
+ * Check how many letters in the current stage have reached readiness (>= 55% mastery, ~3 hits)
+ * for the given direction ("send", "receive", or "both").
  */
-function getStageReadiness(statsMap, stageIndex) {
+function getStageReadiness(statsMap, stageIndex, direction = "send") {
   const stage = CURRICULUM_STAGES[Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex))];
   const letters = stage.letters;
   let readyCount = 0;
   for (const ch of letters) {
-    if (getCharMastery(statsMap, ch, "both") >= 0.55) {
+    if (getCharMastery(statsMap, ch, direction) >= 0.55) {
       readyCount += 1;
     }
   }

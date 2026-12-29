@@ -146,16 +146,20 @@
     <section id="guided-bar" class="guided-bar" aria-label="Guided lesson stage">
       <div class="guided-info">
         <div class="guided-stage-line">
-          <strong id="guided-stage-label">Stage 1/7 · First Signals</strong>
+          <strong id="guided-stage-label">Phase 1 · Stage 1/7 · First Signals</strong>
           <span id="guided-stage-letters" class="guided-letters-pill">E  T</span>
-          <span id="learn-step-badge" class="learn-step-badge">Send</span>
+          <span id="learn-step-badge" class="learn-step-badge">Send · Letter</span>
         </div>
         <span id="guided-stage-desc" class="guided-stage-desc">Start simple: single dot (E) and single dash (T).</span>
       </div>
       <div class="guided-controls">
+        <div class="segmented" role="group" aria-label="Learn phase">
+          <button id="learn-phase-send" class="is-active" type="button" data-learn-phase="send">1. Send</button>
+          <button id="learn-phase-receive" type="button" data-learn-phase="receive">2. Receive</button>
+        </div>
         <span id="guided-readiness" class="guided-readiness">0/2 ready</span>
         <button id="btn-stage-prev" class="subtle-btn guided-step-btn" type="button" title="Previous stage">←</button>
-        <button id="btn-stage-next" class="subtle-btn guided-step-btn" type="button" title="Next stage">Next Stage →</button>
+        <button id="btn-stage-next" class="subtle-btn guided-step-btn" type="button" title="Next stage">Next →</button>
       </div>
     </section>
 
@@ -588,10 +592,10 @@
     </div>
   </div>
 
-  <script src="morse-data.js?v=11"></script>
+  <script src="morse-data.js?v=12"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
   <script src="voice-engine.js?v=1"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

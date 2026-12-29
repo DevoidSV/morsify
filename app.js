@@ -31,6 +31,7 @@
   function createDefaultPersisted() {
     return {
       guidedMode: true, // Default to Learn (Guided) mode for beginners
+      guidedPhase: "send", // "send" (Phase 1: learn all A-Z) | "receive" (Phase 2: decode A-Z)
       guidedStage: 0, // 0-based index into CURRICULUM_STAGES
       activePool: getStagePool(0),
       freePool: [...ALL_LETTERS], // Independent pool for Practice mode
@@ -55,6 +56,7 @@
       const base = createDefaultPersisted();
       const guidedMode =
         typeof parsed.guidedMode === "boolean" ? parsed.guidedMode : true;
+      const guidedPhase = parsed.guidedPhase === "receive" ? "receive" : "send";
       const guidedStage =
         typeof parsed.guidedStage === "number"
           ? Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, parsed.guidedStage))
@@ -72,6 +74,7 @@
         ...base,
         ...parsed,
         guidedMode,
+        guidedPhase,
         guidedStage,
         freePool,
         activePool,
@@ -313,17 +316,20 @@
     dom.practiceSubbar.hidden = isLearn;
     if (!isLearn) return;
 
+    const phase = persisted.guidedPhase === "receive" ? "receive" : "send";
     const stageIdx = persisted.guidedStage;
     const stage = CURRICULUM_STAGES[stageIdx];
-    const readiness = getStageReadiness(persisted.stats, stageIdx);
+    const readiness = getStageReadiness(persisted.stats, stageIdx, phase);
 
-    dom.guidedStageLabel.textContent = `Stage ${stage.id}/${CURRICULUM_STAGES.length} · ${stage.name}`;
+    updateSegmented("[data-learn-phase]", "learnPhase", phase);
+    const phaseLabel = phase === "send" ? "Phase 1 (Send)" : "Phase 2 (Receive)";
+    dom.guidedStageLabel.textContent = `${phaseLabel} · Stage ${stage.id}/${CURRICULUM_STAGES.length} · ${stage.name}`;
     dom.guidedStageLetters.textContent = stage.letters.join("  ");
     dom.guidedStageDesc.textContent = stage.desc;
 
-    if (stageIdx >= CURRICULUM_STAGES.length - 1) {
+    if (stageIdx >= CURRICULUM_STAGES.length - 1 && readiness.isReady) {
       dom.guidedReadiness.textContent =
-        readiness.isReady ? "All 26 mastered!" : `${readiness.readyCount}/${readiness.totalCount} ready`;
+        phase === "send" ? "Ready for Phase 2!" : "All 26 mastered!";
     } else {
       dom.guidedReadiness.textContent = `${readiness.readyCount}/${readiness.totalCount} ready`;
     }
@@ -332,7 +338,10 @@
     dom.btnStageNext.disabled = stageIdx >= CURRICULUM_STAGES.length - 1;
   }
 
-  function applyGuidedStage(stageIndex, announce = false) {
+  function applyGuidedStage(stageIndex, announce = false, phaseOverride = null) {
+    if (phaseOverride === "send" || phaseOverride === "receive") {
+      persisted.guidedPhase = phaseOverride;
+    }
     const clamped = Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex));
     persisted.guidedMode = true;
     persisted.guidedStage = clamped;
@@ -347,9 +356,10 @@
 
     if (announce) {
       const stage = CURRICULUM_STAGES[clamped];
+      const phaseName = persisted.guidedPhase === "receive" ? "Receive" : "Send";
       const wordBonus = clamped === 1 ? " Easy real words are now unlocked!" : "";
       showStageUnlockToast(
-        `Stage ${stage.id} Unlocked: ${stage.name} (${stage.letters.join(", ")})!${wordBonus}`
+        `${phaseName} Stage ${stage.id} Unlocked: ${stage.name} (${stage.letters.join(", ")})!${wordBonus}`
       );
       audio.playFeedback("ok");
     }
@@ -374,16 +384,26 @@
     }
     savePersisted();
 
-    // Auto-advance Guided Path when all letters in the current stage reach readiness
-    if (
-      isHit &&
-      persisted.guidedMode &&
-      persisted.guidedStage < CURRICULUM_STAGES.length - 1
-    ) {
-      const readiness = getStageReadiness(persisted.stats, persisted.guidedStage);
+    // Auto-advance Guided Path within the current phase (complete all 7 Send stages before graduating to Receive)
+    if (isHit && runtime.topMode === "learn" && direction === persisted.guidedPhase) {
+      const readiness = getStageReadiness(
+        persisted.stats,
+        persisted.guidedStage,
+        persisted.guidedPhase
+      );
       if (readiness.isReady) {
-        applyGuidedStage(persisted.guidedStage + 1, true);
-        return;
+        if (persisted.guidedStage < CURRICULUM_STAGES.length - 1) {
+          applyGuidedStage(persisted.guidedStage + 1, true);
+          return;
+        } else if (persisted.guidedPhase === "send") {
+          // Graduated all 26 letters in Send -> unlock Phase 2: Receive starting at Stage 1 (E, T)
+          applyGuidedStage(0, false, "receive");
+          showStageUnlockToast(
+            "All 26 Letters Learned in Send! Phase 2 Unlocked: Learn to Receive (starting with E, T)!"
+          );
+          audio.playFeedback("ok");
+          return;
+        }
       }
     }
 
@@ -636,37 +656,23 @@
   }
 
   /**
-   * Unified Learn lesson step: automatically mixes Send Letters, Receive Letters,
-   * and (from Stage 2+) mistake-adaptive Easy Words.
+   * Unified Learn lesson step:
+   *  - Phase 1 (Send): goes through all 7 stages (E, T -> full A-Z) purely in Send mode
+   *    (letters + Stage 2+ easy words) so every letter is taught visually before Receive.
+   *  - Phase 2 (Receive): goes through all 7 stages in Receive mode (letters + Stage 2+ easy words).
    */
   function advanceLearnStep(initial = false) {
+    const phase = persisted.guidedPhase === "receive" ? "receive" : "send";
     const stageIdx = persisted.guidedStage;
     const turn = runtime.learnTurnCount;
     runtime.learnTurnCount += 1;
 
-    let nextKind = "send"; // "send" | "receive"
-    let nextScope = "letters"; // "letters" | "words"
+    const nextKind = phase;
+    let nextScope = "letters";
 
-    if (initial || turn === 0) {
-      nextKind = "send";
-      nextScope = "letters";
-    } else if (stageIdx === 0) {
-      // Stage 1 (E, T): alternate 2 Sends, 2 Receives
-      nextKind = Math.floor(turn / 2) % 2 === 0 ? "send" : "receive";
-      nextScope = "letters";
-    } else {
-      // Stage 2+: blend Send letters, Receive letters, and Easy Words
-      const pattern = [
-        { kind: "send", scope: "letters" },
-        { kind: "receive", scope: "letters" },
-        { kind: "send", scope: "words" },
-        { kind: "send", scope: "letters" },
-        { kind: "receive", scope: "letters" },
-        { kind: "receive", scope: "words" },
-      ];
-      const slot = pattern[turn % pattern.length];
-      nextKind = slot.kind;
-      nextScope = slot.scope;
+    if (!initial && stageIdx >= 1) {
+      // Stages 2-7: 3 letters, then 1 easy word made only of unlocked letters
+      nextScope = turn % 4 === 3 ? "words" : "letters";
     }
 
     if (dom.learnStepBadge) {
@@ -1642,6 +1648,16 @@
       renderPoolPicker();
       renderMasteryStrip();
       renderReceiveAlphaGrid();
+    });
+
+    document.querySelectorAll("[data-learn-phase]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const phase = btn.dataset.learnPhase;
+        if (phase === persisted.guidedPhase) return;
+        applyGuidedStage(persisted.guidedStage, false, phase);
+        runtime.learnTurnCount = 0;
+        advanceLearnStep(true);
+      });
     });
 
     dom.btnStagePrev.addEventListener("click", () => {
