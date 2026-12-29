@@ -112,6 +112,8 @@
     lampAudio: false,
     lampHintCount: 0,
     lampTapeChunks: [],
+    lampCountdownTimer: null,
+    lampSolvedCurrent: false,
 
     // Reset button confirmation state
     resetArmed: false,
@@ -373,6 +375,7 @@
   // =========================================================================
 
   function switchMode(newMode) {
+    clearLampCountdown();
     audio.stopAll();
     dom.recvBeacon.classList.remove("is-lit");
     dom.ktaneBulb.classList.remove("is-lit");
@@ -794,10 +797,20 @@
   }
 
   function renderLampKtaneWords() {
-    dom.lampKtaneList.innerHTML = KTANE_WORDS.map(
-      (word) =>
-        `<button class="ktane-word-btn" type="button" data-ktane-word="${word}">${word}</button>`
-    ).join("");
+    const sorted = [...KTANE_WORDS].sort((a, b) => a.localeCompare(b));
+    dom.lampKtaneList.innerHTML = sorted
+      .map(
+        (word) =>
+          `<button class="ktane-word-btn" type="button" data-ktane-word="${word}">${word}</button>`
+      )
+      .join("");
+  }
+
+  function clearLampCountdown() {
+    if (runtime.lampCountdownTimer) {
+      clearInterval(runtime.lampCountdownTimer);
+      runtime.lampCountdownTimer = null;
+    }
   }
 
   function syncLampKtaneVisibility() {
@@ -824,6 +837,8 @@
   }
 
   function nextLampSignal() {
+    clearLampCountdown();
+    runtime.lampSolvedCurrent = false;
     runtime.lampTarget = pickLampTarget();
     runtime.lampHintCount = 0;
     runtime.lampTapeChunks = [];
@@ -861,6 +876,7 @@
   };
 
   function startLampLoop() {
+    clearLampCountdown();
     runtime.lampRunning = true;
     dom.btnLampToggle.textContent = "Pause Lamp";
 
@@ -917,6 +933,7 @@
   }
 
   function checkLampAnswer() {
+    if (runtime.lampSolvedCurrent) return;
     const guess = dom.lampAnswer.value.trim().toUpperCase();
     if (!guess) return;
 
@@ -927,22 +944,38 @@
       .join("  ·  ");
 
     if (guess === target) {
+      runtime.lampSolvedCurrent = true;
       persisted.lampSolved += 1;
       savePersisted();
       dom.lampSolved.textContent = String(persisted.lampSolved);
       target.split("").forEach((c) => recordResult(c, "receive", true));
       flashStage(dom.lampStage, "ok");
       audio.playFeedback("ok");
-      dom.lampFeedback.textContent = `Decoded "${target}"! (${breakdown})`;
-      dom.lampFeedback.className = "feedback-banner is-ok";
       stopLampLoop();
-      setTimeout(() => nextLampSignal(), 1100);
+
+      let remaining = 3;
+      const updateCountdownUi = () => {
+        dom.lampFeedback.textContent = `Decoded "${target}"! (${breakdown}) — Next in ${remaining}s…`;
+        dom.lampFeedback.className = "feedback-banner is-ok";
+        dom.lampLoopText.textContent = `Next in ${remaining}s`;
+      };
+      updateCountdownUi();
+
+      clearLampCountdown();
+      runtime.lampCountdownTimer = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearLampCountdown();
+          nextLampSignal();
+        } else {
+          updateCountdownUi();
+        }
+      }, 1000);
     } else {
       flashStage(dom.lampStage, "err");
       audio.playFeedback("err");
       dom.lampFeedback.textContent = `"${guess}" isn't it — keep watching the cycle or reveal a letter.`;
       dom.lampFeedback.className = "feedback-banner is-err";
-      dom.lampAnswer.select();
     }
   }
 
