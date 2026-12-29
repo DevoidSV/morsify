@@ -2368,3 +2368,74 @@ select:focus-visible {
 .app-footer a:hover {
   color: var(--amber-bright);
 }
+
+/* ==========================================================================
+   Hidden Dev Mode FAB & Tools Modal
+   ========================================================================== */
+.dev-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 80;
+  appearance: none;
+  border: 1px solid rgba(245, 166, 35, 0.55);
+  background: var(--bg-surface-raised);
+  color: var(--amber-bright);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.dev-fab:hover {
+  transform: translateY(-1px);
+  background: var(--amber-soft);
+}
+
+.dev-state-summary {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+}
+
+.dev-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.dev-btn-grid .subtle-btn,
+.dev-btn-grid .danger-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.8rem;
+  padding: 0.48rem 0.6rem;
+}
+
+.dev-force-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.dev-force-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .dev-btn-grid {
+    grid-template-columns: 1fr;
+  }
+}

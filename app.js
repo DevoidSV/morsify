@@ -51,6 +51,7 @@
       hintMode: "auto", // "auto" | "always" | "off"
       stats: {}, // { [char]: { send: {hits, misses, streak}, receive: {hits, misses, streak} } }
       lampSolved: 0,
+      devMode: false,
     };
   }
 
@@ -96,6 +97,7 @@
         includePunctuation,
         freePool,
         activePool,
+        devMode: Boolean(parsed.devMode),
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
       };
     } catch {
@@ -315,6 +317,15 @@
     btnKeyboardGuideSettings: $("btn-keyboard-guide-settings"),
     guideStepsAndroid: $("guide-steps-android"),
     guideStepsIos: $("guide-steps-ios"),
+
+    // Hidden Dev Mode
+    brandLogo: document.querySelector(".brand"),
+    btnDevFab: $("btn-dev-fab"),
+    modalDev: $("modal-dev"),
+    btnCloseDev: $("btn-close-dev"),
+    devStateSummary: $("dev-state-summary"),
+    devForceInput: $("dev-force-input"),
+    devForceBtn: $("dev-force-btn"),
   };
 
   // =========================================================================
@@ -716,7 +727,8 @@
     return (
       dom.modalSettings.classList.contains("is-open") ||
       dom.modalReference.classList.contains("is-open") ||
-      dom.modalKeyboardGuide.classList.contains("is-open")
+      dom.modalKeyboardGuide.classList.contains("is-open") ||
+      Boolean(dom.modalDev && dom.modalDev.classList.contains("is-open"))
     );
   }
 
@@ -2196,6 +2208,13 @@
 
     // ---- GLOBAL KEYBOARD SHORTCUTS ----
     window.addEventListener("keydown", (e) => {
+      // Hidden Dev Mode shortcut: Ctrl+Shift+D (or Cmd+Shift+D)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        unlockDevMode(true);
+        return;
+      }
+
       if (e.key === "Escape") {
         if (!dom.volumePopover.hidden) {
           setVolumePopoverOpen(false);
@@ -2205,6 +2224,7 @@
           dom.modalSettings.classList.remove("is-open");
           dom.modalReference.classList.remove("is-open");
           dom.modalKeyboardGuide.classList.remove("is-open");
+          if (dom.modalDev) dom.modalDev.classList.remove("is-open");
           return;
         }
       }
@@ -2278,6 +2298,304 @@
   }
 
   // =========================================================================
+  // Hidden Dev Mode (QA & Fast Testing Tools)
+  // Unlock: tap Morsify logo 5x quickly, press Ctrl+Shift+D, or visit ?dev=1
+  // =========================================================================
+
+  function setCharStats(chars, directions, hits, misses = 0) {
+    for (const ch of chars) {
+      if (!MORSE_MAP[ch]) continue;
+      if (!persisted.stats[ch]) {
+        persisted.stats[ch] = {
+          send: { hits: 0, misses: 0, streak: 0 },
+          receive: { hits: 0, misses: 0, streak: 0 },
+        };
+      }
+      for (const dir of directions) {
+        persisted.stats[ch][dir] = { hits, misses, streak: misses === 0 ? hits : 0 };
+      }
+    }
+  }
+
+  function renderDevSummary() {
+    if (!dom.devStateSummary) return;
+    const stages = getCurrentTrackStages();
+    const sendMastered = ALL_LETTERS.filter(
+      (c) => getCharMastery(persisted.stats, c, "send") >= 0.55
+    ).length;
+    const recvMastered = ALL_LETTERS.filter(
+      (c) => getCharMastery(persisted.stats, c, "receive") >= 0.55
+    ).length;
+    dom.devStateSummary.textContent =
+      `mode=${runtime.topMode}/${runtime.mode} | track=${persisted.learnTrack} | ` +
+      `phase=${persisted.guidedPhase} | stage=${persisted.guidedStage + 1}/${stages.length} | ` +
+      `A-Z send=${sendMastered}/26 recv=${recvMastered}/26 | graduated=${persisted.alphabetGraduated} | ` +
+      `pool=${persisted.activePool.length}`;
+  }
+
+  function syncDevFab() {
+    if (!dom.btnDevFab) return;
+    dom.btnDevFab.hidden = !persisted.devMode;
+  }
+
+  function unlockDevMode(openModal = false) {
+    if (!persisted.devMode) {
+      persisted.devMode = true;
+      savePersisted();
+      syncDevFab();
+      showStageUnlockToast("Dev Mode unlocked! Tap the DEV badge (bottom-right) anytime.");
+    }
+    if (openModal && dom.modalDev) {
+      renderDevSummary();
+      dom.modalDev.classList.add("is-open");
+    }
+  }
+
+  function wireDevMode() {
+    if (!dom.modalDev) return;
+
+    // URL query param ?dev=1 auto-unlocks Dev Mode
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("dev") === "1") {
+        persisted.devMode = true;
+        savePersisted();
+      }
+    } catch {
+      // Ignore URL parse errors
+    }
+    syncDevFab();
+
+    // Secret trigger: tap/click Morsify brand logo 5 times within 2.5s
+    if (dom.brandLogo) {
+      let tapCount = 0;
+      let tapTimer = null;
+      dom.brandLogo.addEventListener("click", () => {
+        tapCount += 1;
+        clearTimeout(tapTimer);
+        if (tapCount >= 5) {
+          tapCount = 0;
+          unlockDevMode(true);
+          return;
+        }
+        tapTimer = setTimeout(() => {
+          tapCount = 0;
+        }, 2500);
+      });
+    }
+
+    dom.btnDevFab.addEventListener("click", () => {
+      renderDevSummary();
+      dom.modalDev.classList.add("is-open");
+    });
+
+    dom.btnCloseDev.addEventListener("click", () => {
+      dom.modalDev.classList.remove("is-open");
+    });
+
+    dom.modalDev.addEventListener("click", (e) => {
+      if (e.target === dom.modalDev) dom.modalDev.classList.remove("is-open");
+    });
+
+    const closeAndRefresh = (toastMsg) => {
+      savePersisted();
+      renderGuidedBar();
+      renderMasteryStrip();
+      renderReceiveAlphaGrid();
+      renderPoolPicker();
+      renderDevSummary();
+      if (toastMsg) showStageUnlockToast(toastMsg);
+    };
+
+    // 1. Master Current Stage (and advance)
+    $("dev-master-stage").addEventListener("click", () => {
+      const stages = getCurrentTrackStages();
+      const stage = stages[persisted.guidedStage];
+      setCharStats(stage.letters, [persisted.guidedPhase], 5, 0);
+      if (persisted.guidedStage < stages.length - 1) {
+        applyGuidedStage(persisted.guidedStage + 1, true);
+      } else if (persisted.guidedPhase === "send") {
+        applyGuidedStage(0, false, "receive");
+        showStageUnlockToast("DEV: Stage mastered → moved to Phase 2 (Receive)!");
+      } else if (persisted.learnTrack === "alphabet") {
+        persisted.alphabetGraduated = true;
+        closeAndRefresh("DEV: Alphabet graduated!");
+      } else {
+        closeAndRefresh("DEV: Current stage mastered!");
+      }
+      if (runtime.topMode === "learn") advanceLearnStep(true);
+      renderDevSummary();
+    });
+
+    // 2. Auto-Solve Current target
+    $("dev-auto-solve").addEventListener("click", () => {
+      dom.modalDev.classList.remove("is-open");
+      if (runtime.mode === "send") {
+        const ch = getCurrentSendChar();
+        const code = MORSE_MAP[ch];
+        if (!code) return;
+        runtime.sendBuffer = "";
+        for (const sym of code) {
+          inputSendSymbol(sym);
+        }
+      } else if (runtime.mode === "receive") {
+        checkReceiveAnswer(runtime.recvTarget);
+      } else if (runtime.mode === "lamp") {
+        dom.lampAnswer.value = runtime.lampTarget;
+        checkLampAnswer();
+      }
+    });
+
+    // 3. Master All A-Z (Send) -> ready for Phase 2 (Receive)
+    $("dev-master-send-az").addEventListener("click", () => {
+      setCharStats(ALL_LETTERS, ["send"], 5, 0);
+      runtime.topMode = "learn";
+      applyGuidedStage(0, false, "receive", "alphabet");
+      runtime.learnTurnCount = 0;
+      advanceLearnStep(true);
+      closeAndRefresh("DEV: All 26 letters mastered in Send → now on Phase 2 (Receive Stage 1)!");
+    });
+
+    // 4. Graduate A-Z (Send + Receive) -> unlocks Numbers & Punctuation banner
+    $("dev-master-all-az").addEventListener("click", () => {
+      setCharStats(ALL_LETTERS, ["send", "receive"], 5, 0);
+      persisted.alphabetGraduated = true;
+      runtime.topMode = "learn";
+      applyGuidedStage(CURRICULUM_STAGES.length - 1, false, "receive", "alphabet");
+      runtime.learnTurnCount = 0;
+      advanceLearnStep(true);
+      closeAndRefresh("DEV: Alphabet graduated in Send & Receive! Bonus tracks unlocked.");
+    });
+
+    // 5. 1 Hit Before Phase 2 (Send Stage 7, Z at 2/3 hits)
+    $("dev-near-phase2").addEventListener("click", () => {
+      setCharStats(ALL_LETTERS.filter((c) => c !== "Z"), ["send"], 5, 0);
+      setCharStats(["Z"], ["send"], 2, 0);
+      runtime.topMode = "learn";
+      applyGuidedStage(CURRICULUM_STAGES.length - 1, false, "send", "alphabet");
+      runtime.sendScope = "letters";
+      switchMode("send", true);
+      nextSendTarget("Z");
+      dom.modalDev.classList.remove("is-open");
+      closeAndRefresh("DEV: Tap Z (--..) once to trigger Phase 1 → Phase 2 transition!");
+    });
+
+    // 6. 1 Hit Before Alphabet Graduation (Receive Stage 7, Z at 2/3 hits)
+    $("dev-near-grad").addEventListener("click", () => {
+      persisted.alphabetGraduated = false;
+      setCharStats(ALL_LETTERS, ["send"], 5, 0);
+      setCharStats(ALL_LETTERS.filter((c) => c !== "Z"), ["receive"], 5, 0);
+      setCharStats(["Z"], ["receive"], 2, 0);
+      runtime.topMode = "learn";
+      applyGuidedStage(CURRICULUM_STAGES.length - 1, false, "receive", "alphabet");
+      runtime.recvScope = "letters";
+      switchMode("receive", true);
+      nextReceiveTarget("Z");
+      dom.modalDev.classList.remove("is-open");
+      closeAndRefresh("DEV: Answer Z once in Receive to trigger Alphabet Graduation!");
+    });
+
+    // 7. Master Numbers (0-9)
+    $("dev-master-numbers").addEventListener("click", () => {
+      setCharStats(ALL_NUMBERS, ["send", "receive"], 5, 0);
+      closeAndRefresh("DEV: Numbers 0–9 mastered in Send & Receive!");
+    });
+
+    // 8. Master Punctuation
+    $("dev-master-punct").addEventListener("click", () => {
+      setCharStats(ALL_PUNCTUATION, ["send", "receive"], 5, 0);
+      closeAndRefresh("DEV: All 10 punctuation marks mastered in Send & Receive!");
+    });
+
+    // 9. Simulate Weak Letters
+    $("dev-sim-mistakes").addEventListener("click", () => {
+      const sample = persisted.activePool.slice(0, Math.min(3, persisted.activePool.length));
+      setCharStats(sample, ["send", "receive"], 1, 4);
+      closeAndRefresh(`DEV: Simulated mistakes on ${sample.join(", ")}!`);
+    });
+
+    // 10. Simulate Random Partial Mastery across A-Z
+    $("dev-sim-partial").addEventListener("click", () => {
+      for (const ch of ALL_LETTERS) {
+        const sHits = Math.floor(Math.random() * 6);
+        const sMiss = Math.floor(Math.random() * 3);
+        const rHits = Math.floor(Math.random() * 6);
+        const rMiss = Math.floor(Math.random() * 3);
+        persisted.stats[ch] = {
+          send: { hits: sHits, misses: sMiss, streak: sMiss === 0 ? sHits : 0 },
+          receive: { hits: rHits, misses: rMiss, streak: rMiss === 0 ? rHits : 0 },
+        };
+      }
+      closeAndRefresh("DEV: Populated random partial mastery across A–Z!");
+    });
+
+    // 11. Force Target (letter, digit, punctuation, or word)
+    const applyForceTarget = () => {
+      const raw = (dom.devForceInput.value || "").trim().toUpperCase();
+      if (!raw) return;
+      const valid = raw.split("").every((c) => Boolean(MORSE_MAP[c]));
+      if (!valid) {
+        showStageUnlockToast(`DEV: "${raw}" contains unsupported Morse characters.`);
+        return;
+      }
+      dom.modalDev.classList.remove("is-open");
+      if (runtime.mode === "send") {
+        runtime.sendScope = raw.length > 1 ? "words" : "letters";
+        updateSegmented("[data-send-scope]", "sendScope", runtime.sendScope);
+        nextSendTarget(raw);
+      } else if (runtime.mode === "receive") {
+        runtime.recvScope = raw.length > 1 ? "words" : "letters";
+        updateSegmented("[data-recv-scope]", "recvScope", runtime.recvScope);
+        nextReceiveTarget(raw);
+      } else if (runtime.mode === "lamp") {
+        runtime.lampTarget = raw;
+        runtime.lampHintCount = 0;
+        dom.lampAnswer.value = "";
+        dom.lampFeedback.textContent = "";
+        startLampLoop();
+      }
+      showStageUnlockToast(`DEV: Forced target to "${raw}"`);
+    };
+
+    dom.devForceBtn.addEventListener("click", applyForceTarget);
+    dom.devForceInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyForceTarget();
+      }
+    });
+
+    // 12. Instant Reset Progress (keeps Dev Mode unlocked)
+    $("dev-instant-reset").addEventListener("click", () => {
+      const keepDev = persisted.devMode;
+      persisted = createDefaultPersisted();
+      persisted.devMode = keepDev;
+      savePersisted();
+      syncAudioSettings();
+      runtime.sendStreak = 0;
+      runtime.sendHits = 0;
+      runtime.sendTotal = 0;
+      runtime.recvStreak = 0;
+      runtime.recvHits = 0;
+      runtime.recvTotal = 0;
+      dom.lampSolved.textContent = "0";
+      dom.chkNumbers.checked = false;
+      if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
+      switchTopMode("learn");
+      renderDevSummary();
+      showStageUnlockToast("DEV: Progress instantly reset (Dev Mode kept active).");
+    });
+
+    // 13. Hide / Lock Dev Mode
+    $("dev-lock").addEventListener("click", () => {
+      persisted.devMode = false;
+      savePersisted();
+      syncDevFab();
+      dom.modalDev.classList.remove("is-open");
+    });
+  }
+
+  // =========================================================================
   // Initialize
   // =========================================================================
 
@@ -2293,6 +2611,7 @@
     renderLampKtaneWords();
     syncLampKtaneVisibility();
     wireEvents();
+    wireDevMode();
 
     // Pick initial targets & enter default top mode (Learn by default)
     runtime.recvTarget = pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", null);

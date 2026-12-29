@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <header class="app-header">
@@ -617,10 +617,70 @@
     </div>
   </div>
 
+  <!-- ==================================================================
+       HIDDEN DEV MODE TRIGGER & MODAL (Unlock: tap logo 5x, Ctrl+Shift+D, or ?dev=1)
+       ================================================================== -->
+  <button id="btn-dev-fab" class="dev-fab" type="button" hidden title="Open Morsify Dev Tools">
+    DEV
+  </button>
+
+  <div id="modal-dev" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dev-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="dev-title" class="modal-title">Morsify Dev Tools</h2>
+        <button id="btn-close-dev" class="subtle-btn" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="dev-state-summary" class="dev-state-summary"></div>
+
+        <div class="setting-group">
+          <h3 class="setting-group-title">Curriculum &amp; Mastery Jumps</h3>
+          <div class="dev-btn-grid">
+            <button id="dev-master-stage" class="subtle-btn" type="button">Master Current Stage</button>
+            <button id="dev-auto-solve" class="subtle-btn" type="button">Auto-Solve Current</button>
+            <button id="dev-master-send-az" class="subtle-btn" type="button">Master A–Z (Send)</button>
+            <button id="dev-master-all-az" class="subtle-btn" type="button">Graduate A–Z (Send + Receive)</button>
+            <button id="dev-near-phase2" class="subtle-btn" type="button">1 Hit Before Phase 2 (Z)</button>
+            <button id="dev-near-grad" class="subtle-btn" type="button">1 Hit Before Graduation (Z)</button>
+            <button id="dev-master-numbers" class="subtle-btn" type="button">Master Numbers (0–9)</button>
+            <button id="dev-master-punct" class="subtle-btn" type="button">Master Punctuation</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <h3 class="setting-group-title">Simulation &amp; Targeted Drills</h3>
+          <div class="dev-btn-grid">
+            <button id="dev-sim-mistakes" class="subtle-btn" type="button">Simulate Weak Letters</button>
+            <button id="dev-sim-partial" class="subtle-btn" type="button">Random Partial Mastery</button>
+          </div>
+          <div class="dev-force-row">
+            <input
+              id="dev-force-input"
+              class="text-input"
+              type="text"
+              placeholder="Force target (e.g. Z, ?, 5, or SHELL)…"
+              autocomplete="off"
+              autocapitalize="characters"
+            />
+            <button id="dev-force-btn" class="primary-btn" type="button">Set Target</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <h3 class="setting-group-title">Reset &amp; Visibility</h3>
+          <div class="dev-btn-grid">
+            <button id="dev-instant-reset" class="danger-btn" type="button">Instant Reset Progress</button>
+            <button id="dev-lock" class="subtle-btn" type="button">Hide / Lock Dev Mode</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="morse-data.js?v=13"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
   <script src="voice-engine.js?v=2"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>
