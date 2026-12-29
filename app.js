@@ -10,8 +10,11 @@
     ALL_LETTERS,
     ALL_NUMBERS,
     POOL_PRESETS,
+    CURRICULUM_STAGES,
     KTANE_WORDS,
     COMMON_WORDS,
+    getStagePool,
+    getStageReadiness,
     formatMorseDisplay,
     pickAdaptiveChar,
     pickWord,
@@ -26,7 +29,9 @@
 
   function createDefaultPersisted() {
     return {
-      activePool: [...ALL_LETTERS], // Letters-only by default
+      guidedMode: true, // New beginners start on Stage 1 (E, T) and unlock gradually
+      guidedStage: 0, // 0-based index into CURRICULUM_STAGES
+      activePool: getStagePool(0),
       includeNumbers: false,
       wpm: 15,
       pitch: 650,
@@ -46,13 +51,25 @@
       if (!raw) return createDefaultPersisted();
       const parsed = JSON.parse(raw);
       const base = createDefaultPersisted();
+      // Returning users who already had saved progress before Guided Path stay in Free Practice unless they enable it
+      const guidedMode =
+        typeof parsed.guidedMode === "boolean" ? parsed.guidedMode : false;
+      const guidedStage =
+        typeof parsed.guidedStage === "number"
+          ? Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, parsed.guidedStage))
+          : 0;
+      const activePool =
+        Array.isArray(parsed.activePool) && parsed.activePool.length > 0
+          ? parsed.activePool.filter((c) => MORSE_MAP[c])
+          : guidedMode
+          ? getStagePool(guidedStage)
+          : [...ALL_LETTERS];
       return {
         ...base,
         ...parsed,
-        activePool:
-          Array.isArray(parsed.activePool) && parsed.activePool.length > 0
-            ? parsed.activePool.filter((c) => MORSE_MAP[c])
-            : base.activePool,
+        guidedMode,
+        guidedStage,
+        activePool,
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
       };
     } catch {
@@ -217,9 +234,17 @@
     btnLampReveal: $("btn-lamp-reveal"),
     btnLampNext: $("btn-lamp-next"),
 
-    // Mastery strip
+    // Mastery strip & Guided Path
     masteryTitle: $("mastery-title"),
     masteryGrid: $("mastery-grid"),
+    guidedBar: $("guided-bar"),
+    guidedStageLabel: $("guided-stage-label"),
+    guidedStageLetters: $("guided-stage-letters"),
+    guidedStageDesc: $("guided-stage-desc"),
+    guidedReadiness: $("guided-readiness"),
+    btnStagePrev: $("btn-stage-prev"),
+    btnStageNext: $("btn-stage-next"),
+    stageUnlockToast: $("stage-unlock-toast"),
 
     // Modals
     modalSettings: $("modal-settings"),
@@ -251,6 +276,65 @@
   // Helpers
   // =========================================================================
 
+  let unlockToastTimer = null;
+
+  function showStageUnlockToast(message) {
+    if (!dom.stageUnlockToast) return;
+    clearTimeout(unlockToastTimer);
+    dom.stageUnlockToast.textContent = message;
+    dom.stageUnlockToast.hidden = false;
+    unlockToastTimer = setTimeout(() => {
+      dom.stageUnlockToast.hidden = true;
+    }, 5500);
+  }
+
+  function renderGuidedBar() {
+    updateSegmented("[data-path-mode]", "pathMode", persisted.guidedMode ? "guided" : "free");
+    dom.guidedBar.hidden = !persisted.guidedMode;
+    if (!persisted.guidedMode) return;
+
+    const stageIdx = persisted.guidedStage;
+    const stage = CURRICULUM_STAGES[stageIdx];
+    const readiness = getStageReadiness(persisted.stats, stageIdx);
+
+    dom.guidedStageLabel.textContent = `Stage ${stage.id}/${CURRICULUM_STAGES.length} · ${stage.name}`;
+    dom.guidedStageLetters.textContent = stage.letters.join("  ");
+    dom.guidedStageDesc.textContent = stage.desc;
+
+    if (stageIdx >= CURRICULUM_STAGES.length - 1) {
+      dom.guidedReadiness.textContent =
+        readiness.isReady ? "All 26 mastered!" : `${readiness.readyCount}/${readiness.totalCount} ready`;
+    } else {
+      dom.guidedReadiness.textContent = `${readiness.readyCount}/${readiness.totalCount} ready`;
+    }
+
+    dom.btnStagePrev.disabled = stageIdx <= 0;
+    dom.btnStageNext.disabled = stageIdx >= CURRICULUM_STAGES.length - 1;
+  }
+
+  function applyGuidedStage(stageIndex, announce = false) {
+    const clamped = Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex));
+    persisted.guidedMode = true;
+    persisted.guidedStage = clamped;
+    const pool = getStagePool(clamped);
+    persisted.activePool = persisted.includeNumbers ? [...pool, ...ALL_NUMBERS] : pool;
+    savePersisted();
+
+    renderGuidedBar();
+    renderMasteryStrip();
+    renderReceiveAlphaGrid();
+    renderPoolPicker();
+
+    if (announce) {
+      const stage = CURRICULUM_STAGES[clamped];
+      const wordBonus = clamped === 1 ? " Easy real words are now unlocked in Short Words!" : "";
+      showStageUnlockToast(
+        `Stage ${stage.id} Unlocked: ${stage.name} (${stage.letters.join(", ")})!${wordBonus}`
+      );
+      audio.playFeedback("ok");
+    }
+  }
+
   function recordResult(char, direction, isHit) {
     const ch = char.toUpperCase();
     if (!MORSE_MAP[ch]) return;
@@ -269,6 +353,21 @@
       bucket.streak = 0;
     }
     savePersisted();
+
+    // Auto-advance Guided Path when all letters in the current stage reach readiness
+    if (
+      isHit &&
+      persisted.guidedMode &&
+      persisted.guidedStage < CURRICULUM_STAGES.length - 1
+    ) {
+      const readiness = getStageReadiness(persisted.stats, persisted.guidedStage);
+      if (readiness.isReady) {
+        applyGuidedStage(persisted.guidedStage + 1, true);
+        return;
+      }
+    }
+
+    renderGuidedBar();
     renderMasteryStrip();
   }
 
@@ -1203,16 +1302,18 @@
       renderReceiveAlphaGrid();
     });
 
-    // Pool presets
+    // Pool presets (switches to Free Practice custom pool)
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = POOL_PRESETS[btn.dataset.preset];
         if (!preset) return;
+        persisted.guidedMode = false;
         persisted.activePool = [...preset.chars];
         if (persisted.includeNumbers && btn.dataset.preset === "all_letters") {
           persisted.activePool = [...ALL_LETTERS, ...ALL_NUMBERS];
         }
         savePersisted();
+        renderGuidedBar();
         renderPoolPicker();
         renderMasteryStrip();
         renderReceiveAlphaGrid();
@@ -1220,11 +1321,12 @@
       });
     });
 
-    // Individual character pool toggle
+    // Individual character pool toggle (switches to Free Practice custom pool)
     dom.poolPickerGrid.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-pool-char]");
       if (!btn) return;
       const ch = btn.dataset.poolChar;
+      persisted.guidedMode = false;
       const idx = persisted.activePool.indexOf(ch);
       if (idx >= 0) {
         if (persisted.activePool.length <= 1) return; // keep at least 1 active
@@ -1233,9 +1335,48 @@
         persisted.activePool.push(ch);
       }
       savePersisted();
+      renderGuidedBar();
       renderPoolPicker();
       renderMasteryStrip();
       renderReceiveAlphaGrid();
+    });
+
+    // Guided Path vs All A-Z toggle
+    document.querySelectorAll("[data-path-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.pathMode;
+        if (mode === "guided") {
+          applyGuidedStage(persisted.guidedStage, false);
+        } else {
+          persisted.guidedMode = false;
+          persisted.activePool = persisted.includeNumbers
+            ? [...ALL_LETTERS, ...ALL_NUMBERS]
+            : [...ALL_LETTERS];
+          savePersisted();
+          renderGuidedBar();
+          renderMasteryStrip();
+          renderReceiveAlphaGrid();
+          renderPoolPicker();
+        }
+        if (runtime.mode === "receive") nextReceiveTarget();
+        else nextSendTarget();
+      });
+    });
+
+    dom.btnStagePrev.addEventListener("click", () => {
+      if (persisted.guidedStage > 0) {
+        applyGuidedStage(persisted.guidedStage - 1, false);
+        if (runtime.mode === "receive") nextReceiveTarget();
+        else nextSendTarget();
+      }
+    });
+
+    dom.btnStageNext.addEventListener("click", () => {
+      if (persisted.guidedStage < CURRICULUM_STAGES.length - 1) {
+        applyGuidedStage(persisted.guidedStage + 1, false);
+        if (runtime.mode === "receive") nextReceiveTarget();
+        else nextSendTarget();
+      }
     });
 
     // Safe two-click Reset Progress
@@ -1272,6 +1413,7 @@
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
       dom.chkNumbers.checked = false;
 
+      renderGuidedBar();
       renderPoolPicker();
       renderMasteryStrip();
       renderReceiveAlphaGrid();
@@ -1636,6 +1778,7 @@
     dom.lampSolved.textContent = String(persisted.lampSolved);
 
     renderReferenceChart();
+    renderGuidedBar();
     renderMasteryStrip();
     renderReceiveAlphaGrid();
     renderLampKeyboard();

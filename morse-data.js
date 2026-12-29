@@ -92,18 +92,108 @@ const KTANE_WORDS = [
   "BEATS",
 ];
 
-// Broad set of crisp 3–5 letter words for general Send, Receive, and Blinking Light drills
+// Broad set of crisp 2–5 letter words, including easy beginner words for early stages
 const COMMON_WORDS = [
+  // Stage 1 fallback combos (E, T)
+  "TEE", "ET", "TE",
+  // Stage 2 easy words (E, T, A, N, I, M)
+  "AT", "AN", "IN", "IT", "AM", "ME", "MEN", "TEN", "EAT", "TEA",
+  "MAN", "NET", "MAT", "TAN", "ANT", "AIM", "MET", "MINT", "NAME",
+  "TEAM", "TIME", "MEAN", "MAIN", "MITE", "NEAT", "MATE", "TAME",
+  // Stage 3 easy words (+ S, O, R, D)
+  "SOS", "RED", "END", "ONE", "ORE", "DOT", "NOD", "ROD", "SET", "SIT",
+  "SAT", "SEND", "READ", "ROAD", "STAR", "SORT", "ROSE", "TONE", "MORE",
+  "MIND", "SAND", "DART", "RAIN", "STONE", "RADIO", "TRAIN", "EAST",
+  // Stage 4+ words (+ K, U, G, W, H, L, C, B, F, P, V, Y, J, Q, X, Z)
   "THE", "AND", "FOR", "ARE", "NOT", "YOU", "ALL", "CAN", "HAD", "HER",
-  "WAS", "ONE", "OUR", "OUT", "DAY", "GET", "HAS", "HIM", "HIS", "HOW",
-  "SOS", "CODE", "WAVE", "SEND", "COPY", "OVER", "TEST", "FAST", "SLOW",
-  "LAMP", "GLOW", "DASH", "TONE", "ECHO", "GRID", "TIME", "WIRE", "KEYS",
-  "SPARK", "RADIO", "SIGNAL", "FLASH", "BLINK", "PULSE", "SHIFT", "TRACK",
-  "LIGHT", "SOUND", "CLEAR", "WATCH", "LEARN", "TRAIN", "SHORT", "NORTH",
-  "SOUTH", "EAST", "WEST", "CRAFT", "FOCUS", "SHARP", "RHYTHM", "BEAM",
-  "CHAR", "WORD", "TAPE", "LOCK", "DIAL", "TUNE", "BAND", "PORT", "NODE",
-  "FIRE", "WIND", "RAIN", "STAR", "MOON", "SHIP", "PORT", "RING", "BELL",
+  "WAS", "OUR", "OUT", "DAY", "GET", "HAS", "HIM", "HIS", "HOW",
+  "KEY", "WIN", "RUN", "DOG", "NOW", "NEW", "WORK", "WORD", "WIND",
+  "WARM", "DARK", "RING", "KING", "SONG", "GROW", "CODE", "CALL", "BELL",
+  "HALL", "BALL", "DASH", "ECHO", "CLUE", "BOLD", "COLD", "HOLD", "GOLD",
+  "BACK", "BOOK", "LOOK", "WAVE", "COPY", "OVER", "TEST", "FAST", "SLOW",
+  "LAMP", "GLOW", "GRID", "WIRE", "KEYS", "SPARK", "SIGNAL", "FLASH",
+  "BLINK", "PULSE", "SHIFT", "TRACK", "LIGHT", "SOUND", "CLEAR", "WATCH",
+  "LEARN", "SHORT", "NORTH", "SOUTH", "WEST", "CRAFT", "FOCUS", "SHARP",
+  "CHAR", "TAPE", "LOCK", "DIAL", "TUNE", "BAND", "PORT", "NODE",
+  "FIRE", "MOON", "SHIP", "JAZZ", "QUIZ", "ZERO", "NEXT", "EXIT",
 ];
+
+// Progressive beginner curriculum: starts with E & T, gradually introduces harder letters
+const CURRICULUM_STAGES = [
+  {
+    id: 1,
+    name: "First Signals",
+    letters: ["E", "T"],
+    desc: "Start simple: single dot (E) and single dash (T).",
+  },
+  {
+    id: 2,
+    name: "Core Pairs",
+    letters: ["A", "N", "I", "M"],
+    desc: "Two-symbol essentials + your first real words (EAT, TEA, MAN, TIME).",
+  },
+  {
+    id: 3,
+    name: "Everyday Rhythm",
+    letters: ["S", "O", "R", "D"],
+    desc: "High-frequency letters that unlock dozens of everyday words (SOS, STAR, SEND).",
+  },
+  {
+    id: 4,
+    name: "Flowing Words",
+    letters: ["K", "U", "G", "W"],
+    desc: "Three-symbol rhythms for smooth word flow (WORD, WIND, KING, WORK).",
+  },
+  {
+    id: 5,
+    name: "Expanding Speed",
+    letters: ["H", "L", "C", "B"],
+    desc: "Four-symbol letters including key KTANE words (CODE, BELL, HALL, DASH).",
+  },
+  {
+    id: 6,
+    name: "Precision Letters",
+    letters: ["F", "P", "V", "Y"],
+    desc: "Trickier four-symbol patterns (FAST, WAVE, COPY, FIRE, SHIP).",
+  },
+  {
+    id: 7,
+    name: "Full Alphabet",
+    letters: ["J", "Q", "X", "Z"],
+    desc: "Final rare letters — all 26 A–Z characters unlocked!",
+  },
+];
+
+/**
+ * Cumulative letters unlocked at a given 0-based curriculum stage index.
+ */
+function getStagePool(stageIndex) {
+  const clamped = Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex));
+  const pool = [];
+  for (let i = 0; i <= clamped; i++) {
+    pool.push(...CURRICULUM_STAGES[i].letters);
+  }
+  return pool;
+}
+
+/**
+ * Check how many letters in the current stage have reached beginner readiness (>= 55% mastery, ~3 hits).
+ */
+function getStageReadiness(statsMap, stageIndex) {
+  const stage = CURRICULUM_STAGES[Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex))];
+  const letters = stage.letters;
+  let readyCount = 0;
+  for (const ch of letters) {
+    if (getCharMastery(statsMap, ch, "both") >= 0.55) {
+      readyCount += 1;
+    }
+  }
+  return {
+    readyCount,
+    totalCount: letters.length,
+    isReady: readyCount >= letters.length,
+  };
+}
 
 /**
  * Format raw '.' and '-' into typographic Morse symbols for display.
@@ -124,23 +214,24 @@ function encodeWord(word) {
 }
 
 /**
- * Weighted adaptive picker: favors characters with lower mastery or recent misses,
- * while avoiding repeating the exact same character twice in a row.
+ * Weighted adaptive picker: favors unseen/low-mastery letters so beginners repeat
+ * newly introduced letters heavily, while avoiding immediate back-to-back repeats
+ * (unless the active pool only has 2 letters like Stage 1 E/T).
  */
 function pickAdaptiveChar(activePool, statsMap, direction, lastChar) {
   const pool = activePool.length > 0 ? activePool : ALL_LETTERS;
   if (pool.length === 1) return pool[0];
 
   const weights = pool.map((ch) => {
-    if (ch === lastChar) return 0.05; // strongly avoid immediate repeat
+    if (ch === lastChar) return pool.length === 2 ? 0.35 : 0.05;
     const entry = statsMap[ch]?.[direction] || { hits: 0, misses: 0, streak: 0 };
     const total = entry.hits + entry.misses;
-    if (total === 0) return 3.2; // unseen characters get strong priority
+    if (total === 0) return 4.2; // brand-new letters appear frequently
+    if (entry.hits < 3) return 3.4; // keep repeating newly introduced letters
     const accuracy = entry.hits / total;
-    // Lower accuracy or broken streak => higher weight
     const missPenalty = (1 - accuracy) * 5.0;
-    const streakDecay = Math.max(0.35, 2.2 - entry.streak * 0.35);
-    return Math.max(0.4, 0.8 + missPenalty + streakDecay);
+    const streakDecay = Math.max(0.3, 2.0 - entry.streak * 0.35);
+    return Math.max(0.35, 0.7 + missPenalty + streakDecay);
   });
 
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
@@ -153,7 +244,7 @@ function pickAdaptiveChar(activePool, statsMap, direction, lastChar) {
 }
 
 /**
- * Pick a word from a bank whose letters are (mostly or entirely) in the active pool.
+ * Pick a word from a bank whose letters are all in the active pool.
  */
 function pickWord(bank, activePool, lastWord) {
   const poolSet = new Set(activePool);
@@ -161,7 +252,9 @@ function pickWord(bank, activePool, lastWord) {
     (w) => w !== lastWord && w.split("").every((ch) => poolSet.has(ch))
   );
   if (eligible.length === 0) {
-    // Fallback to full bank if user has a very small custom letter pool
+    eligible = bank.filter((w) => w.split("").every((ch) => poolSet.has(ch)));
+  }
+  if (eligible.length === 0) {
     eligible = bank.filter((w) => w !== lastWord);
   }
   if (eligible.length === 0) return bank[0];
@@ -200,8 +293,11 @@ window.MorseData = {
   ALL_LETTERS,
   ALL_NUMBERS,
   POOL_PRESETS,
+  CURRICULUM_STAGES,
   KTANE_WORDS,
   COMMON_WORDS,
+  getStagePool,
+  getStageReadiness,
   formatMorseDisplay,
   encodeWord,
   pickAdaptiveChar,

@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <header class="app-header">
@@ -352,13 +352,37 @@
     </section>
 
     <!-- ================================================================
-         SHARED MASTERY STRIP (Click any letter to drill or inspect)
+         SHARED MASTERY STRIP & GUIDED PATH
          ================================================================ -->
-    <section class="mastery-card" aria-label="Character mastery overview">
+    <section class="mastery-card" aria-label="Learning path and character mastery">
       <div class="mastery-header">
-        <h2 class="mastery-title" id="mastery-title">Active Pool Mastery (Letters A–Z)</h2>
-        <span class="mastery-legend">Click any character to practice it now · Numbers off by default</span>
+        <div class="mastery-title-group">
+          <h2 class="mastery-title" id="mastery-title">Active Pool Mastery</h2>
+          <span class="mastery-legend" id="mastery-legend">Click any active letter to practice it now</span>
+        </div>
+        <div class="segmented" role="group" aria-label="Learning mode">
+          <button id="path-mode-guided" class="is-active" type="button" data-path-mode="guided">Guided Path</button>
+          <button id="path-mode-free" type="button" data-path-mode="free">All A–Z</button>
+        </div>
       </div>
+
+      <div id="guided-bar" class="guided-bar">
+        <div class="guided-info">
+          <div class="guided-stage-line">
+            <strong id="guided-stage-label">Stage 1/7 · First Signals</strong>
+            <span id="guided-stage-letters" class="guided-letters-pill">E, T</span>
+          </div>
+          <span id="guided-stage-desc" class="guided-stage-desc">Start simple: single dot (E) and single dash (T).</span>
+        </div>
+        <div class="guided-controls">
+          <span id="guided-readiness" class="guided-readiness">0/2 ready</span>
+          <button id="btn-stage-prev" class="subtle-btn guided-step-btn" type="button" title="Previous stage">←</button>
+          <button id="btn-stage-next" class="subtle-btn guided-step-btn" type="button" title="Next stage">Next Stage →</button>
+        </div>
+      </div>
+
+      <div id="stage-unlock-toast" class="stage-unlock-toast" hidden aria-live="polite"></div>
+
       <div id="mastery-grid" class="mastery-grid"></div>
     </section>
   </main>
@@ -525,9 +549,9 @@
     </div>
   </div>
 
-  <script src="morse-data.js?v=9"></script>
+  <script src="morse-data.js?v=10"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
