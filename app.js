@@ -192,6 +192,7 @@
 
     // Blinking Light (KTANE)
     lampStage: $("lamp-stage"),
+    lampWorkspace: $("lamp-workspace"),
     lampSolved: $("lamp-solved"),
     ktaneBulb: $("ktane-bulb"),
     lampLoopLed: $("lamp-loop-led"),
@@ -205,6 +206,9 @@
     lampNotes: $("lamp-notes"),
     btnLampNotesClear: $("btn-lamp-notes-clear"),
     lampFeedback: $("lamp-feedback"),
+    lampKeyboard: $("lamp-keyboard"),
+    lampKtanePanel: $("lamp-ktane-panel"),
+    lampKtaneList: $("lamp-ktane-list"),
     btnLampToggle: $("btn-lamp-toggle"),
     btnLampRestart: $("btn-lamp-restart"),
     btnLampHint: $("btn-lamp-hint"),
@@ -765,6 +769,60 @@
     return pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", runtime.lampTarget);
   }
 
+  function renderLampKeyboard() {
+    const rows = [
+      ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+      ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+      ["CLEAR", "Z", "X", "C", "V", "B", "N", "M", "BKSP"],
+    ];
+    dom.lampKeyboard.innerHTML = rows
+      .map(
+        (row) =>
+          `<div class="lamp-key-row">${row
+            .map((k) => {
+              if (k === "BKSP") {
+                return `<button class="lamp-key is-wide" type="button" data-lamp-key="BKSP" aria-label="Backspace">⌫</button>`;
+              }
+              if (k === "CLEAR") {
+                return `<button class="lamp-key is-wide" type="button" data-lamp-key="CLEAR" aria-label="Clear">CLR</button>`;
+              }
+              return `<button class="lamp-key" type="button" data-lamp-key="${k}">${k}</button>`;
+            })
+            .join("")}</div>`
+      )
+      .join("");
+  }
+
+  function renderLampKtaneWords() {
+    dom.lampKtaneList.innerHTML = KTANE_WORDS.map(
+      (word) =>
+        `<button class="ktane-word-btn" type="button" data-ktane-word="${word}">${word}</button>`
+    ).join("");
+  }
+
+  function syncLampKtaneVisibility() {
+    const isKtane = runtime.lampBank === "ktane";
+    dom.lampKtanePanel.hidden = !isKtane;
+    dom.lampWorkspace.classList.toggle("has-ktane-list", isKtane);
+  }
+
+  function updateLampKtaneFilter() {
+    if (runtime.lampBank !== "ktane") return;
+    const query = dom.lampAnswer.value.trim().toUpperCase();
+    dom.lampKtaneList.querySelectorAll("[data-ktane-word]").forEach((btn) => {
+      const word = btn.dataset.ktaneWord;
+      if (!query) {
+        btn.classList.remove("is-match", "is-dimmed");
+      } else if (word.includes(query)) {
+        btn.classList.add("is-match");
+        btn.classList.remove("is-dimmed");
+      } else {
+        btn.classList.remove("is-match");
+        btn.classList.add("is-dimmed");
+      }
+    });
+  }
+
   function nextLampSignal() {
     runtime.lampTarget = pickLampTarget();
     runtime.lampHintCount = 0;
@@ -774,13 +832,14 @@
     dom.lampFeedback.textContent = "";
     dom.lampFeedback.className = "feedback-banner";
     updateLampTapeDisplay();
+    syncLampKtaneVisibility();
+    updateLampKtaneFilter();
 
     dom.lampAnswer.placeholder =
       runtime.lampBank === "letters" ? "Type decoded letter…" : "Type decoded word…";
 
     if (runtime.mode === "lamp") {
       startLampLoop();
-      dom.lampAnswer.focus();
     }
   }
 
@@ -1383,11 +1442,35 @@
 
     dom.btnLampCheck.addEventListener("click", () => checkLampAnswer());
 
+    dom.lampAnswer.addEventListener("input", () => updateLampKtaneFilter());
+
     dom.lampAnswer.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         checkLampAnswer();
       }
+    });
+
+    dom.lampKeyboard.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lamp-key]");
+      if (!btn) return;
+      const key = btn.dataset.lampKey;
+      if (key === "BKSP") {
+        dom.lampAnswer.value = dom.lampAnswer.value.slice(0, -1);
+      } else if (key === "CLEAR") {
+        dom.lampAnswer.value = "";
+      } else {
+        dom.lampAnswer.value += key;
+      }
+      updateLampKtaneFilter();
+    });
+
+    dom.lampKtaneList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ktane-word]");
+      if (!btn) return;
+      dom.lampAnswer.value = btn.dataset.ktaneWord;
+      updateLampKtaneFilter();
+      checkLampAnswer();
     });
 
     dom.btnLampNotesClear.addEventListener("click", () => {
@@ -1521,6 +1604,9 @@
     renderReferenceChart();
     renderMasteryStrip();
     renderReceiveAlphaGrid();
+    renderLampKeyboard();
+    renderLampKtaneWords();
+    syncLampKtaneVisibility();
     wireEvents();
 
     // Pick initial targets

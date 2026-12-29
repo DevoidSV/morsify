@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <header class="app-header">
@@ -246,67 +246,81 @@
       </div>
 
       <div id="lamp-stage" class="stage-card">
-        <div class="ktane-housing">
-          <div class="ktane-top-strip">
-            <span>VISUAL TRANSMITTER · LOOPING</span>
-            <span class="loop-status" id="lamp-loop-status">
-              <span id="lamp-loop-led" class="loop-led" aria-hidden="true"></span>
-              <span id="lamp-loop-text">Cycle Ready</span>
-            </span>
+        <div id="lamp-workspace" class="lamp-workspace has-ktane-list">
+          <div class="lamp-main-col">
+            <div class="ktane-housing">
+              <div class="ktane-top-strip">
+                <span>VISUAL TRANSMITTER · LOOPING</span>
+                <span class="loop-status" id="lamp-loop-status">
+                  <span id="lamp-loop-led" class="loop-led" aria-hidden="true"></span>
+                  <span id="lamp-loop-text">Cycle Ready</span>
+                </span>
+              </div>
+
+              <div class="ktane-lamp-socket">
+                <div id="ktane-bulb" class="ktane-bulb" role="img" aria-label="Morse code blinking light"></div>
+              </div>
+
+              <div id="lamp-tape" class="ktane-tape is-hidden" aria-live="off">
+                Live tape hidden (authentic mode)
+              </div>
+            </div>
+
+            <div class="cue-toggles" role="group" aria-label="Blinking light training aids">
+              <button id="lamp-opt-loop-ind" class="toggle-chip is-on" type="button">Loop Start Pulse</button>
+              <button id="lamp-opt-tape" class="toggle-chip" type="button">Show Live Tape</button>
+              <button id="lamp-opt-audio" class="toggle-chip" type="button">Add Audio</button>
+            </div>
+
+            <div class="ktane-scratchpad">
+              <div class="decode-input-row" style="max-width:100%;">
+                <input
+                  id="lamp-answer"
+                  class="decode-input"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  placeholder="Type decoded word…"
+                  aria-label="Decoded word from blinking light"
+                />
+                <button id="btn-lamp-check" class="primary-btn" type="button">Verify</button>
+              </div>
+
+              <div class="scratch-row">
+                <input
+                  id="lamp-notes"
+                  class="scratch-input"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Scratchpad (e.g. ··· −·−)"
+                  aria-label="Optional dot and dash scratchpad"
+                />
+                <button id="btn-lamp-notes-clear" class="subtle-btn" type="button">Clear</button>
+              </div>
+            </div>
+
+            <div id="lamp-feedback" class="feedback-banner" aria-live="polite"></div>
+
+            <div id="lamp-keyboard" class="lamp-keyboard" aria-label="On-screen keyboard"></div>
+
+            <div class="ktane-controls-row">
+              <button id="btn-lamp-toggle" class="subtle-btn" type="button">Pause Lamp</button>
+              <button id="btn-lamp-restart" class="subtle-btn" type="button">Restart Loop</button>
+              <button id="btn-lamp-hint" class="subtle-btn" type="button">Reveal Next Letter</button>
+              <button id="btn-lamp-reveal" class="subtle-btn" type="button">Reveal Word</button>
+              <button id="btn-lamp-next" class="subtle-btn" type="button">New Signal</button>
+            </div>
           </div>
 
-          <div class="ktane-lamp-socket">
-            <div id="ktane-bulb" class="ktane-bulb" role="img" aria-label="Morse code blinking light"></div>
-          </div>
-
-          <div id="lamp-tape" class="ktane-tape is-hidden" aria-live="off">
-            Live tape hidden (authentic mode)
-          </div>
-        </div>
-
-        <div class="cue-toggles" role="group" aria-label="Blinking light training aids">
-          <button id="lamp-opt-loop-ind" class="toggle-chip is-on" type="button">Loop Start Pulse</button>
-          <button id="lamp-opt-tape" class="toggle-chip" type="button">Show Live Tape</button>
-          <button id="lamp-opt-audio" class="toggle-chip" type="button">Add Audio</button>
-        </div>
-
-        <div class="ktane-scratchpad">
-          <div class="decode-input-row" style="max-width:100%;">
-            <input
-              id="lamp-answer"
-              class="decode-input"
-              type="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              placeholder="Type decoded word…"
-              aria-label="Decoded word from blinking light"
-            />
-            <button id="btn-lamp-check" class="primary-btn" type="button">Verify</button>
-          </div>
-
-          <div class="scratch-row">
-            <input
-              id="lamp-notes"
-              class="scratch-input"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Scratchpad (e.g. ··· −·−)"
-              aria-label="Optional dot and dash scratchpad"
-            />
-            <button id="btn-lamp-notes-clear" class="subtle-btn" type="button">Clear</button>
-          </div>
-        </div>
-
-        <div id="lamp-feedback" class="feedback-banner" aria-live="polite"></div>
-
-        <div class="ktane-controls-row">
-          <button id="btn-lamp-toggle" class="subtle-btn" type="button">Pause Lamp</button>
-          <button id="btn-lamp-restart" class="subtle-btn" type="button">Restart Loop</button>
-          <button id="btn-lamp-hint" class="subtle-btn" type="button">Reveal Next Letter</button>
-          <button id="btn-lamp-reveal" class="subtle-btn" type="button">Reveal Word</button>
-          <button id="btn-lamp-next" class="subtle-btn" type="button">New Signal</button>
+          <aside id="lamp-ktane-panel" class="ktane-words-panel" aria-label="KTANE 16 possible words">
+            <div class="ktane-words-head">
+              <h3 class="ktane-words-title">KTANE 16 Words</h3>
+              <span class="ktane-words-sub">Click to submit</span>
+            </div>
+            <div id="lamp-ktane-list" class="ktane-words-grid"></div>
+          </aside>
         </div>
       </div>
     </section>
@@ -488,6 +502,6 @@
   <script src="morse-data.js?v=5"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

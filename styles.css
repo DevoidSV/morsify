@@ -1156,6 +1156,181 @@ select:focus-visible {
   flex-wrap: wrap;
 }
 
+.lamp-workspace {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lamp-workspace.has-ktane-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 1.35rem;
+  align-items: start;
+}
+
+.lamp-main-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.05rem;
+}
+
+/* On-screen QWERTY Keyboard for Blinking Light */
+.lamp-keyboard {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lamp-key-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.lamp-key {
+  appearance: none;
+  flex: 1 1 0;
+  max-width: 42px;
+  min-height: 38px;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: all var(--transition-fast);
+}
+
+.lamp-key:hover {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber-bright);
+}
+
+.lamp-key:active {
+  transform: translateY(1px);
+}
+
+.lamp-key.is-wide {
+  flex: 1.55 1 0;
+  max-width: 68px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+/* Right-side KTANE 16 Words Panel */
+.ktane-words-panel {
+  width: 100%;
+  background: var(--bg-surface-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ktane-words-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.ktane-words-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.ktane-words-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.ktane-words-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.ktane-word-btn {
+  appearance: none;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 0.48rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+  text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: all var(--transition-fast);
+}
+
+.ktane-word-btn:hover {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber-bright);
+}
+
+.ktane-word-btn.is-match {
+  border-color: rgba(245, 166, 35, 0.48);
+  background: var(--amber-soft);
+  color: var(--amber-bright);
+}
+
+.ktane-word-btn.is-dimmed {
+  opacity: 0.3;
+}
+
+@media (max-width: 780px) {
+  .lamp-workspace.has-ktane-list {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .ktane-words-head {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .ktane-words-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .ktane-word-btn {
+    padding: 0.46rem 0.2rem;
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+  }
+
+  .lamp-key {
+    min-height: 36px;
+    font-size: 0.84rem;
+  }
+}
+
 /* ==========================================================================
    Mastery Strip (Bottom A-Z / Active Pool Bar)
    ========================================================================== */
