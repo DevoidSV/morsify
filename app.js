@@ -124,6 +124,8 @@
   }
 
   const TWINS_GOAL = 5;
+  const RECV_FAST_THRESHOLD_MS = 12000; // <= 12s = positive mastery; 12s..60s = negative mastery
+  const RECV_BREAK_THRESHOLD_MS = 60000; // > 60s = user took a break (neutral, no mastery change)
 
   const runtime = {
     topMode: persisted.guidedMode ? "learn" : "practice", // "learn" | "practice"
@@ -164,6 +166,7 @@
     recvTotal: 0,
     recvAnswered: false,
     recvHintCount: 0,
+    recvSignalFinishedAt: 0,
 
     // Blinking Light (KTANE) mode
     lampBank: "ktane", // "ktane" | "common" | "letters"
@@ -782,6 +785,7 @@
     if (newMode === "send") {
       renderSendPrompt();
     } else if (newMode === "receive") {
+      runtime.recvSignalFinishedAt = 0;
       dom.recvInputRow.hidden = runtime.recvScope === "letters" || runtime.recvScope === "twins";
       renderReceiveAlphaGrid();
       playReceiveCurrent();
@@ -1105,6 +1109,7 @@
   function nextReceiveTarget(forcedChar = null) {
     runtime.recvAnswered = false;
     runtime.recvHintCount = 0;
+    runtime.recvSignalFinishedAt = 0;
     dom.recvInput.value = "";
     dom.recvTape.textContent = "";
     dom.recvImageHint.innerHTML = "";
@@ -1201,6 +1206,12 @@
           dom.recvTape.textContent = [...tapeChunks, currentChunk].join("  ");
         }
       },
+      onComplete: () => {
+        // Record when the initial playback finished (replays don't reset the clock)
+        if (runtime.recvSignalFinishedAt === 0 && !runtime.recvAnswered) {
+          runtime.recvSignalFinishedAt = performance.now();
+        }
+      },
     });
   }
 
@@ -1216,6 +1227,7 @@
     if (!guess) return;
 
     const target = runtime.recvTarget.trim().replace(/\s+/g, " ").toUpperCase();
+    const targetChars = target.split("").filter((c) => c !== " ");
     const mnemonicWord =
       target.length === 1 && window.MorseMnemonics?.[target]
         ? ` · ${window.MorseMnemonics[target].word}`
@@ -1232,10 +1244,25 @@
       runtime.recvAnswered = true;
       runtime.recvHits += 1;
       runtime.recvStreak += 1;
-      target
-        .split("")
-        .filter((c) => c !== " ")
-        .forEach((c) => recordResult(c, "receive", true));
+
+      // Silent background response-time mastery adjustment (no UI timer):
+      //  <= 12s (scaled gently for multi-char words) -> positive mastery
+      //  12s..60s -> negative mastery (hesitant recall, schedule extra drills)
+      //  > 60s -> user took a break (neutral, no mastery change)
+      const elapsedMs =
+        runtime.recvSignalFinishedAt > 0
+          ? performance.now() - runtime.recvSignalFinishedAt
+          : 0;
+      const fastLimitMs = Math.min(
+        45000,
+        RECV_FAST_THRESHOLD_MS + Math.max(0, targetChars.length - 1) * 3500
+      );
+
+      if (elapsedMs <= RECV_BREAK_THRESHOLD_MS) {
+        const isFastEnough = elapsedMs <= fastLimitMs;
+        targetChars.forEach((c) => recordResult(c, "receive", isFastEnough));
+      }
+
       if (runtime.recvScope === "twins") recordTwinsOutcome(true);
       flashStage(dom.recvStage, "ok");
       audio.playFeedback("ok");
@@ -1250,10 +1277,21 @@
       }, 620);
     } else {
       runtime.recvStreak = 0;
-      target
-        .split("")
-        .filter((c) => c !== " ")
-        .forEach((c) => recordResult(c, "receive", false));
+
+      // Penalize BOTH the actual target letter(s) AND the letter(s) the user confused it with
+      const penalized = new Set(targetChars);
+      if (target.length === 1 && guess.length === 1 && MORSE_MAP[guess]) {
+        penalized.add(guess);
+      } else {
+        for (let i = 0; i < guess.length; i++) {
+          const g = guess[i];
+          if (g !== " " && g !== target[i] && MORSE_MAP[g]) {
+            penalized.add(g);
+          }
+        }
+      }
+      penalized.forEach((c) => recordResult(c, "receive", false));
+
       if (runtime.recvScope === "twins") recordTwinsOutcome(false);
       flashStage(dom.recvStage, "err");
       audio.playFeedback("err");
