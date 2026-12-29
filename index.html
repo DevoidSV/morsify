@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <header class="app-header">
@@ -653,6 +653,13 @@
 
         <div class="setting-group">
           <h3 class="setting-group-title">Simulation &amp; Targeted Drills</h3>
+          <div class="setting-row setting-row-inline" style="margin-bottom:0.5rem;">
+            <div>
+              <label for="dev-chk-deltas">Show Mastery Deltas (+% / −%)</label>
+              <small>Float red/green mastery changes above each letter for 3 seconds</small>
+            </div>
+            <input id="dev-chk-deltas" type="checkbox" />
+          </div>
           <div class="dev-btn-grid">
             <button id="dev-sim-mistakes" class="subtle-btn" type="button">Simulate Weak Letters</button>
             <button id="dev-sim-partial" class="subtle-btn" type="button">Random Partial Mastery</button>
@@ -684,6 +691,6 @@
   <script src="morse-data.js?v=14"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=8"></script>
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>

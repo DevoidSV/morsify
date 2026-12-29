@@ -2431,3 +2431,51 @@ select:focus-visible {
   font-size: 1.45rem;
   font-weight: 700;
 }
+
+/* ==========================================================================
+   Dev Mode Floating Mastery Delta Badges (+% / -%)
+   ========================================================================== */
+.mastery-cell {
+  position: relative;
+  overflow: visible;
+}
+
+.mastery-delta {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  background: var(--bg-surface-raised);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  animation: deltaPop 180ms ease-out;
+}
+
+.mastery-delta.is-pos {
+  color: var(--emerald);
+  border: 1px solid rgba(68, 199, 138, 0.55);
+}
+
+.mastery-delta.is-neg {
+  color: var(--coral);
+  border: 1px solid rgba(229, 98, 86, 0.55);
+}
+
+@keyframes deltaPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 5px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}

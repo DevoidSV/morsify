@@ -56,6 +56,7 @@
       stats: {}, // { [char]: { send: {hits, misses, streak}, receive: {hits, misses, streak} } }
       lampSolved: 0,
       devMode: false,
+      devShowDeltas: false,
     };
   }
 
@@ -106,6 +107,7 @@
         freePool,
         activePool,
         devMode: Boolean(parsed.devMode),
+        devShowDeltas: Boolean(parsed.devShowDeltas),
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
       };
     } catch {
@@ -132,6 +134,7 @@
     practiceMode: "send", // "send" | "receive" | "lamp"
     learnTurnCount: 0,
     mode: "send", // active panel: "send" | "receive" | "lamp"
+    masteryDeltas: {}, // { [char]: { delta: number, isHit: boolean, timer: number } }
 
     // Confusable-Pair ("Twins") Gauntlet
     twinsIndex: 0,
@@ -499,6 +502,7 @@
   function recordResult(char, direction, isHit) {
     const ch = char.toUpperCase();
     if (!MORSE_MAP[ch]) return;
+    const beforeScore = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
     if (!persisted.stats[ch]) {
       persisted.stats[ch] = {
         send: { hits: 0, misses: 0, streak: 0 },
@@ -514,6 +518,19 @@
       bucket.streak = 0;
     }
     savePersisted();
+
+    if (persisted.devMode && persisted.devShowDeltas) {
+      const afterScore = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
+      const delta = afterScore - beforeScore;
+      if (runtime.masteryDeltas[ch]?.timer) {
+        clearTimeout(runtime.masteryDeltas[ch].timer);
+      }
+      const timer = setTimeout(() => {
+        delete runtime.masteryDeltas[ch];
+        renderMasteryStrip();
+      }, 3000);
+      runtime.masteryDeltas[ch] = { delta, isHit, timer };
+    }
 
     // Auto-advance Guided Path within the current track & phase
     if (isHit && runtime.topMode === "learn" && direction === persisted.guidedPhase) {
@@ -1584,6 +1601,15 @@
         const score = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
         const masteredCls = score >= 95 ? "is-mastered" : "";
         const label = PUNCTUATION_NAMES[ch] ? `${ch} ${PUNCTUATION_NAMES[ch]}` : ch;
+        const deltaInfo =
+          persisted.devMode && persisted.devShowDeltas ? runtime.masteryDeltas[ch] : null;
+        let deltaHtml = "";
+        if (deltaInfo) {
+          const isPos = deltaInfo.delta > 0 || (deltaInfo.delta === 0 && deltaInfo.isHit);
+          const sign = deltaInfo.delta > 0 ? "+" : deltaInfo.delta < 0 ? "−" : isPos ? "+" : "−";
+          const val = Math.abs(deltaInfo.delta);
+          deltaHtml = `<span class="mastery-delta ${isPos ? "is-pos" : "is-neg"}">${sign}${val}%</span>`;
+        }
         return `
           <button
             class="mastery-cell ${active ? "" : "is-inactive"} ${masteredCls}"
@@ -1591,6 +1617,7 @@
             data-drill-char="${ch}"
             title="${label} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
           >
+            ${deltaHtml}
             <span>${ch}</span>
             <span class="mastery-bar"><span class="mastery-bar-fill" style="width:${score}%"></span></span>
           </button>
@@ -2621,11 +2648,24 @@
       }
     });
 
+    const devChkDeltas = $("dev-chk-deltas");
+    if (devChkDeltas) {
+      devChkDeltas.checked = persisted.devShowDeltas;
+      devChkDeltas.addEventListener("change", () => {
+        persisted.devShowDeltas = devChkDeltas.checked;
+        savePersisted();
+        renderMasteryStrip();
+      });
+    }
+
     // 12. Instant Reset Progress (keeps Dev Mode unlocked)
     $("dev-instant-reset").addEventListener("click", () => {
       const keepDev = persisted.devMode;
+      const keepDeltas = persisted.devShowDeltas;
       persisted = createDefaultPersisted();
       persisted.devMode = keepDev;
+      persisted.devShowDeltas = keepDeltas;
+      runtime.masteryDeltas = {};
       savePersisted();
       syncAudioSettings();
       runtime.sendStreak = 0;
@@ -2652,6 +2692,7 @@
       persisted.devMode = false;
       savePersisted();
       syncDevFab();
+      renderMasteryStrip();
       dom.modalDev.classList.remove("is-open");
     });
   }
