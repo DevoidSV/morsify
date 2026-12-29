@@ -1424,7 +1424,12 @@
 
   function renderReceiveAlphaGrid() {
     const isTwins = runtime.recvScope === "twins";
-    const chars = isTwins ? getCurrentTwinsPair() : persisted.activePool;
+    const canonicalOrder = [...ALL_LETTERS, ...ALL_NUMBERS, ...ALL_PUNCTUATION];
+    const chars = isTwins
+      ? getCurrentTwinsPair()
+      : [...persisted.activePool].sort(
+          (a, b) => canonicalOrder.indexOf(a) - canonicalOrder.indexOf(b)
+        );
     dom.recvAlphaGrid.classList.toggle("is-twins", isTwins);
     dom.recvAlphaGrid.hidden = runtime.recvScope === "phrases";
     dom.recvAlphaGrid.innerHTML = chars
