@@ -175,18 +175,21 @@ function getCharMastery(statsMap, ch, direction = "both") {
   const rec = statsMap[ch];
   if (!rec) return 0;
 
-  const calc = (d) => {
-    const s = rec[d];
-    if (!s || s.hits + s.misses === 0) return 0;
-    const acc = s.hits / (s.hits + s.misses);
-    const volume = Math.min(1, s.hits / 5);
-    return acc * 0.7 + volume * 0.3;
-  };
+  let hits = 0;
+  let misses = 0;
 
   if (direction === "both") {
-    return (calc("send") + calc("receive")) / 2;
+    hits = (rec.send?.hits || 0) + (rec.receive?.hits || 0);
+    misses = (rec.send?.misses || 0) + (rec.receive?.misses || 0);
+  } else {
+    hits = rec[direction]?.hits || 0;
+    misses = rec[direction]?.misses || 0;
   }
-  return calc(direction);
+
+  if (hits === 0) return 0;
+  const accuracy = hits / (hits + misses);
+  const volume = Math.min(1, hits / 5);
+  return Math.max(0, Math.min(1, volume * (0.4 + 0.6 * accuracy)));
 }
 
 window.MorseData = {

@@ -997,9 +997,10 @@
       .map((ch) => {
         const active = poolSet.has(ch);
         const score = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
+        const masteredCls = score >= 95 ? "is-mastered" : "";
         return `
           <button
-            class="mastery-cell ${active ? "" : "is-inactive"}"
+            class="mastery-cell ${active ? "" : "is-inactive"} ${masteredCls}"
             type="button"
             data-drill-char="${ch}"
             title="${ch} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
