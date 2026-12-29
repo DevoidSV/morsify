@@ -6,13 +6,27 @@
 class MorseAudioEngine {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
     this.activeOsc = null;
     this.activeGain = null;
     this.playbackToken = 0;
     this.timers = new Set();
     this.frequency = 650; // Hz — classic pleasant CW pitch
-    this.volume = 0.28;
+    this.volumePercent = 70;
+    this.volume = this._percentToGain(70);
     this.muted = false;
+    this._lastFeedbackAt = 0;
+  }
+
+  /**
+   * Perceptual volume curve (0..100% -> 0..0.42 gain) so 70% is comfortable
+   * and lower settings scale naturally for human hearing.
+   */
+  _percentToGain(percent) {
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    if (clamped === 0) return 0;
+    return Math.pow(clamped / 100, 1.8) * 0.42;
   }
 
   ensureContext() {
@@ -20,6 +34,20 @@ class MorseAudioEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+
+      // Master gain -> gentle limiter -> speakers (prevents any overlapping-tone volume spikes)
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(10, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(8, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
     }
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
@@ -27,27 +55,34 @@ class MorseAudioEngine {
     return this.ctx;
   }
 
+  _syncMasterGain() {
+    if (!this.masterGain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const target = this.muted ? 0 : this.volume;
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setTargetAtTime(target, now, 0.012);
+  }
+
   setFrequency(hz) {
     this.frequency = Math.max(300, Math.min(1000, hz));
   }
 
   /**
-   * Set volume from 0..100% (mapped to comfortable Web Audio gain 0..0.55).
+   * Set volume from 0..100% using a smooth perceptual curve.
    */
   setVolume(percent) {
     const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
-    this.volume = (clamped / 100) * 0.55;
-    if (this.activeGain && this.ctx && !this.muted) {
-      const now = this.ctx.currentTime;
-      this.activeGain.gain.cancelScheduledValues(now);
-      this.activeGain.gain.setTargetAtTime(Math.max(0.0001, this.volume), now, 0.015);
-    }
+    this.volumePercent = clamped;
+    this.volume = this._percentToGain(clamped);
+    this._syncMasterGain();
   }
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    this._syncMasterGain();
     if (this.muted) {
       this.stopLiveTone();
+      this.stopStatic();
     }
   }
 
@@ -76,10 +111,10 @@ class MorseAudioEngine {
     osc.frequency.setValueAtTime(this.frequency, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(this.volume, now + 0.006);
+    gain.gain.linearRampToValueAtTime(1.0, now + 0.006);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(now);
 
     this.activeOsc = osc;
@@ -126,50 +161,55 @@ class MorseAudioEngine {
     osc.frequency.setValueAtTime(this.frequency, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(this.volume, now + ramp);
-    gain.gain.setValueAtTime(this.volume, Math.max(now + ramp, now + durSec - ramp));
+    gain.gain.linearRampToValueAtTime(1.0, now + ramp);
+    gain.gain.setValueAtTime(1.0, Math.max(now + ramp, now + durSec - ramp));
     gain.gain.linearRampToValueAtTime(0.0001, now + durSec);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + durSec + 0.01);
   }
 
   /**
    * Subtle feedback chime for correct / incorrect answers.
+   * Deduplicates rapid overlapping chimes so phase-locked tones never double in volume.
    */
-  playFeedback(type) {
+  playFeedback(type, delayMs = 0) {
     if (this.muted || this.volume <= 0.0005) return;
+    const nowPerf = performance.now();
+    if (nowPerf - this._lastFeedbackAt < 120) return;
+    this._lastFeedbackAt = nowPerf;
+
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const startAt = ctx.currentTime + Math.max(0, delayMs) / 1000;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const chimeGain = Math.max(0.0002, this.volume * 0.42);
+    const chimeGain = 0.42;
     osc.type = type === "ok" ? "triangle" : "sine";
 
     if (type === "ok") {
-      osc.frequency.setValueAtTime(523.25, now); // C5
-      osc.frequency.setValueAtTime(659.25, now + 0.06); // E5
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(chimeGain, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.frequency.setValueAtTime(523.25, startAt); // C5
+      osc.frequency.setValueAtTime(659.25, startAt + 0.06); // E5
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(chimeGain, startAt + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.16);
       osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.18);
+      gain.connect(this.masterGain);
+      osc.start(startAt);
+      osc.stop(startAt + 0.18);
     } else {
-      osc.frequency.setValueAtTime(220, now);
-      osc.frequency.linearRampToValueAtTime(165, now + 0.14);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(chimeGain * 1.08, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.frequency.setValueAtTime(220, startAt);
+      osc.frequency.linearRampToValueAtTime(165, startAt + 0.14);
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(chimeGain * 1.08, startAt + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.16);
       osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.18);
+      gain.connect(this.masterGain);
+      osc.start(startAt);
+      osc.stop(startAt + 0.18);
     }
   }
 
@@ -217,13 +257,13 @@ class MorseAudioEngine {
     filter.Q.value = 1.4;
 
     const gain = ctx.createGain();
-    const level = Math.max(0.008, this.volume * 0.055);
+    const level = 0.11;
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.06);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     src.start();
 
     this._staticNode = src;

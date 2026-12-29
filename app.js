@@ -1020,7 +1020,7 @@
       recordResult(ch, "send", true);
       if (runtime.sendScope === "twins") recordTwinsOutcome(true);
       flashStage(dom.sendStage, "ok");
-      audio.playFeedback("ok");
+      audio.playFeedback("ok", 85);
 
       if (
         runtime.sendScope === "words" &&
@@ -1055,7 +1055,7 @@
       recordResult(ch, "send", false);
       if (runtime.sendScope === "twins") recordTwinsOutcome(false);
       flashStage(dom.sendStage, "err");
-      audio.playFeedback("err");
+      audio.playFeedback("err", 65);
 
       const hintText =
         persisted.hintMode === "off"
@@ -1952,7 +1952,21 @@
       runtime.resetArmed = false;
       dom.btnResetProgress.textContent = "Reset Progress";
 
-      persisted = createDefaultPersisted();
+      const preservedPrefs = {
+        volume: persisted.volume,
+        muted: persisted.muted,
+        pitch: persisted.pitch,
+        wpm: persisted.wpm,
+        theme: persisted.theme,
+        keyerStyle: persisted.keyerStyle,
+        hintMode: persisted.hintMode,
+        farnsworthMode: persisted.farnsworthMode,
+        radioStatic: persisted.radioStatic,
+        devMode: persisted.devMode,
+        devShowDeltas: persisted.devShowDeltas,
+      };
+      persisted = { ...createDefaultPersisted(), ...preservedPrefs };
+      runtime.masteryDeltas = {};
       savePersisted();
       syncAudioSettings();
 
@@ -1968,11 +1982,9 @@
       dom.valWpm.textContent = `${persisted.wpm} WPM`;
       dom.sliderPitch.value = String(persisted.pitch);
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
-      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = false;
+      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = persisted.farnsworthMode;
       dom.chkNumbers.checked = false;
       if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
-      runtime.recvCueStatic = false;
-      if (dom.recvCueStatic) dom.recvCueStatic.classList.remove("is-on");
       runtime.twinsIndex = 0;
       runtime.twinsStreak = 0;
 
@@ -2658,13 +2670,22 @@
       });
     }
 
-    // 12. Instant Reset Progress (keeps Dev Mode unlocked)
+    // 12. Instant Reset Progress (keeps Dev Mode and audio/UI preferences)
     $("dev-instant-reset").addEventListener("click", () => {
-      const keepDev = persisted.devMode;
-      const keepDeltas = persisted.devShowDeltas;
-      persisted = createDefaultPersisted();
-      persisted.devMode = keepDev;
-      persisted.devShowDeltas = keepDeltas;
+      const preservedPrefs = {
+        volume: persisted.volume,
+        muted: persisted.muted,
+        pitch: persisted.pitch,
+        wpm: persisted.wpm,
+        theme: persisted.theme,
+        keyerStyle: persisted.keyerStyle,
+        hintMode: persisted.hintMode,
+        farnsworthMode: persisted.farnsworthMode,
+        radioStatic: persisted.radioStatic,
+        devMode: persisted.devMode,
+        devShowDeltas: persisted.devShowDeltas,
+      };
+      persisted = { ...createDefaultPersisted(), ...preservedPrefs };
       runtime.masteryDeltas = {};
       savePersisted();
       syncAudioSettings();
@@ -2674,17 +2695,15 @@
       runtime.recvStreak = 0;
       runtime.recvHits = 0;
       runtime.recvTotal = 0;
-      runtime.recvCueStatic = false;
       runtime.twinsIndex = 0;
       runtime.twinsStreak = 0;
-      if (dom.recvCueStatic) dom.recvCueStatic.classList.remove("is-on");
       dom.lampSolved.textContent = "0";
-      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = false;
+      if (dom.chkFarnsworth) dom.chkFarnsworth.checked = persisted.farnsworthMode;
       dom.chkNumbers.checked = false;
       if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
       switchTopMode("learn");
       renderDevSummary();
-      showStageUnlockToast("DEV: Progress instantly reset (Dev Mode kept active).");
+      showStageUnlockToast("DEV: Progress instantly reset (audio & Dev Mode kept).");
     });
 
     // 13. Hide / Lock Dev Mode
