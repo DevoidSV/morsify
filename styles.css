@@ -701,15 +701,18 @@ select:focus-visible {
   background: var(--bg-surface-recessed);
   border: 1px solid var(--border-subtle);
   opacity: 0;
+  visibility: hidden;
   transform: translateY(3px);
   pointer-events: none;
-  transition: opacity var(--transition-med), transform var(--transition-med);
+  transition: none;
 }
 
 .hint-line.is-visible {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
   pointer-events: auto;
+  transition: opacity var(--transition-med), transform var(--transition-med);
 }
 
 .mnemonic-img {

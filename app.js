@@ -951,6 +951,20 @@
       persisted.hintMode === "always" ||
       (persisted.hintMode === "auto" && (runtime.sendMissedCurrent || mastery < 0.22));
 
+    if (showHint) {
+      populateSendHint(ch);
+    } else {
+      dom.sendHint.classList.remove("is-visible");
+      dom.sendHint.innerHTML = "";
+    }
+
+    renderSendBuffer();
+    dom.sendStreak.textContent = String(runtime.sendStreak);
+    dom.sendAccuracy.textContent = formatAccuracy(runtime.sendHits, runtime.sendTotal);
+  }
+
+  function populateSendHint(ch) {
+    const expectedCode = MORSE_MAP[ch] || "";
     const mnemonic = window.MorseMnemonics?.[ch];
     if (mnemonic) {
       dom.sendHint.innerHTML = `
@@ -970,11 +984,7 @@
         </div>
       `;
     }
-    dom.sendHint.classList.toggle("is-visible", showHint);
-
-    renderSendBuffer();
-    dom.sendStreak.textContent = String(runtime.sendStreak);
-    dom.sendAccuracy.textContent = formatAccuracy(runtime.sendHits, runtime.sendTotal);
+    dom.sendHint.classList.add("is-visible");
   }
 
   function renderSendBuffer() {
@@ -1059,7 +1069,7 @@
       dom.sendFeedback.className = "feedback-banner is-err";
 
       if (persisted.hintMode !== "off") {
-        dom.sendHint.classList.add("is-visible");
+        populateSendHint(ch);
       }
 
       setTimeout(() => {
@@ -1980,8 +1990,9 @@
     });
 
     dom.btnSendReveal.addEventListener("click", () => {
-      dom.sendHint.classList.add("is-visible");
-      audio.playSequence(getCurrentSendChar(), { wpm: persisted.wpm, sound: true });
+      const ch = getCurrentSendChar();
+      populateSendHint(ch);
+      audio.playSequence(ch, { wpm: persisted.wpm, sound: true });
     });
 
     dom.btnSendSkip.addEventListener("click", () => {
@@ -2032,7 +2043,7 @@
         if (mnemonic) {
           return `<img class="recv-hint-img" src="${mnemonic.img}" alt="Visual mnemonic hint" />`;
         }
-        return `<span class="recv-hint-empty">No picture for number</span>`;
+        return `<span class="recv-hint-empty">No picture for this symbol</span>`;
       });
       dom.recvImageHint.innerHTML = items.join("");
       dom.recvImageHint.hidden = false;
