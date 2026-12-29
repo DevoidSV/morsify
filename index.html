@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <header class="app-header">
@@ -167,7 +167,7 @@
          MODE 1: SEND (Encode: Letter / Word -> Tap Morse)
          ================================================================ -->
     <section id="panel-send" class="mode-panel is-active" role="tabpanel" aria-labelledby="tab-send">
-      <div class="stage-toolbar">
+      <div class="stage-toolbar stage-toolbar-send">
         <div class="segmented" role="group" aria-label="Send drill type">
           <button id="send-scope-letters" class="is-active" type="button" data-send-scope="letters">Letters</button>
           <button id="send-scope-words" type="button" data-send-scope="words">Words</button>
@@ -175,24 +175,26 @@
         </div>
 
         <div class="segmented" role="group" aria-label="Hint visibility">
-          <button id="send-hint-auto" class="is-active" type="button" data-hint-mode="auto">Hints: Auto</button>
-          <button id="send-hint-on" type="button" data-hint-mode="always">Always</button>
+          <button id="send-hint-auto" class="is-active" type="button" data-hint-mode="auto"><span class="hide-mobile">Hints: </span>Auto</button>
+          <button id="send-hint-on" type="button" data-hint-mode="always"><span class="hide-mobile">Always</span><span class="show-mobile">On</span></button>
           <button id="send-hint-off" type="button" data-hint-mode="off">Off</button>
-        </div>
-
-        <div class="stat-strip">
-          <span class="stat-item">Streak <strong id="send-streak">0</strong></span>
-          <span class="stat-item">Accuracy <strong id="send-accuracy">—</strong></span>
         </div>
       </div>
 
       <div id="send-stage" class="stage-card">
+        <div class="stage-card-head">
+          <span class="prompt-label" id="send-prompt-label">Tap this letter in Morse</span>
+          <div class="stat-strip stat-strip-inline">
+            <span class="stat-item">Streak <strong id="send-streak">0</strong></span>
+            <span class="stat-sep" aria-hidden="true">·</span>
+            <span class="stat-item"><span class="hide-mobile">Accuracy </span><strong id="send-accuracy">—</strong></span>
+          </div>
+        </div>
         <div id="send-twins-bar" class="twins-bar" hidden>
           <span id="send-twins-label" class="twins-label">Twins: S vs H · 0/5</span>
           <button id="btn-send-next-twin" class="subtle-btn twins-next-btn" type="button">Next Pair →</button>
         </div>
         <div class="prompt-display">
-          <span class="prompt-label" id="send-prompt-label">Tap this letter in Morse</span>
           <div id="send-target" class="target-char" aria-live="polite">A</div>
           <div id="send-hint" class="hint-line" aria-live="polite"></div>
         </div>
@@ -236,7 +238,7 @@
               <button id="keyer-style-single" type="button" data-keyer="single">Telegraph Key</button>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <button id="btn-send-clear" class="subtle-btn" type="button">Clear (Bksp)</button>
+              <button id="btn-send-clear" class="subtle-btn" type="button">Clear<span class="hide-mobile"> (Bksp)</span></button>
               <button id="btn-send-reveal" class="subtle-btn" type="button">Hint</button>
               <button id="btn-send-skip" class="subtle-btn" type="button">Skip</button>
             </div>
@@ -267,20 +269,22 @@
           <button id="recv-cue-dots" class="toggle-chip" type="button"><span class="hide-mobile">Show </span>Dots/Dashes</button>
           <button id="recv-cue-static" class="toggle-chip" type="button" title="Subtle shortwave radio static (QRM) during transmissions"><span class="hide-mobile">Radio </span>Static</button>
         </div>
-
-        <div class="stat-strip">
-          <span class="stat-item">Streak <strong id="recv-streak">0</strong></span>
-          <span class="stat-item">Accuracy <strong id="recv-accuracy">—</strong></span>
-        </div>
       </div>
 
       <div id="recv-stage" class="stage-card">
+        <div class="stage-card-head">
+          <span class="prompt-label" id="recv-prompt-label">Listen &amp; type the letter</span>
+          <div class="stat-strip stat-strip-inline">
+            <span class="stat-item">Streak <strong id="recv-streak">0</strong></span>
+            <span class="stat-sep" aria-hidden="true">·</span>
+            <span class="stat-item"><span class="hide-mobile">Accuracy </span><strong id="recv-accuracy">—</strong></span>
+          </div>
+        </div>
         <div id="recv-twins-bar" class="twins-bar" hidden>
           <span id="recv-twins-label" class="twins-label">Twins: S vs H · 0/5</span>
           <button id="btn-recv-next-twin" class="subtle-btn twins-next-btn" type="button">Next Pair →</button>
         </div>
         <div class="signal-beacon-wrap">
-          <span class="prompt-label" id="recv-prompt-label">Listen &amp; type the letter</span>
           <div id="recv-beacon" class="signal-beacon" aria-hidden="true"></div>
           <div id="recv-tape" class="receive-visual-tape" aria-live="polite"></div>
           <div id="recv-image-hint" class="recv-image-hint" hidden aria-label="Visual mnemonic hint"></div>
