@@ -53,7 +53,8 @@
       theme: "dark", // "dark" | "light"
       keyerStyle: "dual", // "dual" | "single"
       hintMode: "auto", // "auto" | "always" | "off"
-      stats: {}, // { [char]: { send: {hits, misses, streak}, receive: {hits, misses, streak} } }
+      stats: {}, // { [char]: { send: {hits, misses, streak, lastSeenAt, avgMs}, receive: {hits, misses, streak, lastSeenAt, avgMs} } }
+      confusions: {}, // { "H:S": count } personal confusion matrix for Auto-Twins
       lampSolved: 0,
       devMode: false,
       devShowDeltas: false,
@@ -109,6 +110,8 @@
         devMode: Boolean(parsed.devMode),
         devShowDeltas: Boolean(parsed.devShowDeltas),
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
+        confusions:
+          parsed.confusions && typeof parsed.confusions === "object" ? parsed.confusions : {},
       };
     } catch {
       return createDefaultPersisted();
@@ -147,6 +150,7 @@
     sendBuffer: "",
     sendLocked: false,
     sendMissedCurrent: false,
+    sendUsedHint: false,
     sendStreak: 0,
     sendHits: 0,
     sendTotal: 0,
@@ -170,6 +174,7 @@
     recvTotal: 0,
     recvAnswered: false,
     recvHintCount: 0,
+    recvReplayCount: 0,
     recvSignalFinishedAt: 0,
 
     // Blinking Light (KTANE) mode
@@ -500,9 +505,10 @@
     }
   }
 
-  function recordResult(char, direction, isHit) {
+  function recordResult(char, direction, isHit, options = {}) {
     const ch = char.toUpperCase();
     if (!MORSE_MAP[ch]) return;
+    const { elapsedMs = null, replayPenalty = 0 } = options;
     const beforeScore = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
     if (!persisted.stats[ch]) {
       persisted.stats[ch] = {
@@ -511,7 +517,21 @@
       };
     }
     const bucket = persisted.stats[ch][direction];
-    if (isHit) {
+    bucket.lastSeenAt = Date.now();
+    if (
+      typeof elapsedMs === "number" &&
+      elapsedMs >= 0 &&
+      elapsedMs <= RECV_BREAK_THRESHOLD_MS
+    ) {
+      bucket.avgMs = bucket.avgMs
+        ? Math.round(bucket.avgMs * 0.7 + elapsedMs * 0.3)
+        : Math.round(elapsedMs);
+    }
+
+    if (replayPenalty > 0) {
+      // Very small negative nudge (~1-2% mastery) when user needed replay(s)
+      bucket.misses += replayPenalty;
+    } else if (isHit) {
       bucket.hits += 1;
       bucket.streak += 1;
     } else {
@@ -530,7 +550,7 @@
         delete runtime.masteryDeltas[ch];
         renderMasteryStrip();
       }, 3000);
-      runtime.masteryDeltas[ch] = { delta, isHit, timer };
+      runtime.masteryDeltas[ch] = { delta, isHit: replayPenalty > 0 ? false : isHit, timer };
     }
 
     // Auto-advance Guided Path within the current track & phase
@@ -814,29 +834,56 @@
   }
 
   // =========================================================================
-  // Confusable-Pair ("Twins") Gauntlet Helpers
+  // Confusable-Pair ("Twins") Gauntlet Helpers (Personal Confusions First)
   // =========================================================================
 
+  function getTwinsList() {
+    const personal = Object.entries(persisted.confusions || {})
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key]) => key.split(":"))
+      .filter((pair) => pair.length === 2 && MORSE_MAP[pair[0]] && MORSE_MAP[pair[1]]);
+
+    const seen = new Set(personal.map(([a, b]) => [a, b].sort().join(":")));
+    const list = personal.map((pair) => ({ pair, isPersonal: true }));
+    for (const pair of CONFUSABLE_PAIRS) {
+      const key = [...pair].sort().join(":");
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push({ pair, isPersonal: false });
+      }
+    }
+    return list;
+  }
+
+  function getCurrentTwinsEntry() {
+    const list = getTwinsList();
+    return list[runtime.twinsIndex % list.length];
+  }
+
   function getCurrentTwinsPair() {
-    return CONFUSABLE_PAIRS[runtime.twinsIndex % CONFUSABLE_PAIRS.length];
+    return getCurrentTwinsEntry().pair;
   }
 
   function renderTwinsBars() {
-    const [a, b] = getCurrentTwinsPair();
-    const text = `Twins: ${a} (${formatMorseDisplay(MORSE_MAP[a])}) vs ${b} (${formatMorseDisplay(MORSE_MAP[b])}) · ${runtime.twinsStreak}/${TWINS_GOAL}`;
+    const { pair, isPersonal } = getCurrentTwinsEntry();
+    const [a, b] = pair;
+    const prefix = isPersonal ? "Your Twins" : "Twins";
+    const text = `${prefix}: ${a} (${formatMorseDisplay(MORSE_MAP[a])}) vs ${b} (${formatMorseDisplay(MORSE_MAP[b])}) · ${runtime.twinsStreak}/${TWINS_GOAL}`;
     if (dom.sendTwinsBar) {
       dom.sendTwinsBar.hidden = runtime.sendScope !== "twins";
       dom.sendTwinsLabel.textContent = text;
     }
     if (dom.recvTwinsBar) {
       dom.recvTwinsBar.hidden = runtime.recvScope !== "twins";
-      dom.recvTwinsLabel.textContent = `Twins: ${a} vs ${b} · ${runtime.twinsStreak}/${TWINS_GOAL} in a row`;
+      dom.recvTwinsLabel.textContent = `${prefix}: ${a} vs ${b} · ${runtime.twinsStreak}/${TWINS_GOAL} in a row`;
     }
   }
 
   function advanceTwinsPair(announce = false) {
+    const list = getTwinsList();
     const prev = getCurrentTwinsPair();
-    runtime.twinsIndex = (runtime.twinsIndex + 1) % CONFUSABLE_PAIRS.length;
+    runtime.twinsIndex = (runtime.twinsIndex + 1) % list.length;
     runtime.twinsStreak = 0;
     const next = getCurrentTwinsPair();
     renderTwinsBars();
@@ -875,6 +922,7 @@
     runtime.sendBuffer = "";
     runtime.sendWordIndex = 0;
     runtime.sendMissedCurrent = false;
+    runtime.sendUsedHint = false;
     runtime.sendLocked = false;
 
     if (forcedChar && MORSE_MAP[forcedChar]) {
@@ -1021,7 +1069,8 @@
       runtime.sendTotal += 1;
       runtime.sendStreak += 1;
 
-      // Silent background response-time mastery adjustment (matches Receive mode):
+      // Silent background response-time & hint mastery adjustment:
+      //  hint used -> neutral (no mastery inflation until recalled unaided)
       //  <= 12s -> positive mastery
       //  12s..60s -> negative mastery (hesitant recall, schedule extra drills)
       //  > 60s -> user took a break (neutral, no mastery change)
@@ -1031,7 +1080,15 @@
           : 0;
       if (elapsedMs <= RECV_BREAK_THRESHOLD_MS) {
         const isFastEnough = elapsedMs <= RECV_FAST_THRESHOLD_MS;
-        recordResult(ch, "send", isFastEnough);
+        if (isFastEnough && runtime.sendUsedHint) {
+          // Unaided recall required for positive mastery; still update lastSeenAt
+          if (persisted.stats[ch]?.send) {
+            persisted.stats[ch].send.lastSeenAt = Date.now();
+            savePersisted();
+          }
+        } else {
+          recordResult(ch, "send", isFastEnough, { elapsedMs });
+        }
       }
 
       if (runtime.sendScope === "twins") recordTwinsOutcome(true);
@@ -1048,6 +1105,7 @@
           runtime.sendWordIndex += 1;
           runtime.sendBuffer = "";
           runtime.sendMissedCurrent = false;
+          runtime.sendUsedHint = false;
           runtime.sendLocked = false;
           runtime.sendPromptShownAt = performance.now();
           renderSendPrompt();
@@ -1143,6 +1201,7 @@
   function nextReceiveTarget(forcedChar = null) {
     runtime.recvAnswered = false;
     runtime.recvHintCount = 0;
+    runtime.recvReplayCount = 0;
     runtime.recvSignalFinishedAt = 0;
     dom.recvInput.value = "";
     dom.recvTape.textContent = "";
@@ -1279,10 +1338,12 @@
       runtime.recvHits += 1;
       runtime.recvStreak += 1;
 
-      // Silent background response-time mastery adjustment (no UI timer):
-      //  <= 12s (scaled gently for multi-char words) -> positive mastery
-      //  12s..60s -> negative mastery (hesitant recall, schedule extra drills)
+      // Silent background response-time, hint & replay mastery adjustment:
       //  > 60s -> user took a break (neutral, no mastery change)
+      //  12s..60s -> negative mastery (hesitant recall, schedule extra drills)
+      //  <= 12s & Image Hint used -> neutral (unaided recall required for +mastery)
+      //  <= 12s & Replay used -> very small negative nudge (~1-2% per replay)
+      //  <= 12s unaided -> positive mastery
       const elapsedMs =
         runtime.recvSignalFinishedAt > 0
           ? performance.now() - runtime.recvSignalFinishedAt
@@ -1294,7 +1355,24 @@
 
       if (elapsedMs <= RECV_BREAK_THRESHOLD_MS) {
         const isFastEnough = elapsedMs <= fastLimitMs;
-        targetChars.forEach((c) => recordResult(c, "receive", isFastEnough));
+        if (!isFastEnough) {
+          targetChars.forEach((c) => recordResult(c, "receive", false, { elapsedMs }));
+        } else if (runtime.recvHintCount > 0) {
+          // Hint-assisted recall stays neutral; still record lastSeenAt
+          targetChars.forEach((c) => {
+            if (persisted.stats[c]?.receive) {
+              persisted.stats[c].receive.lastSeenAt = Date.now();
+            }
+          });
+          savePersisted();
+        } else if (runtime.recvReplayCount > 0) {
+          const replayPenalty = Math.min(0.45, runtime.recvReplayCount * 0.15);
+          targetChars.forEach((c) =>
+            recordResult(c, "receive", false, { elapsedMs, replayPenalty })
+          );
+        } else {
+          targetChars.forEach((c) => recordResult(c, "receive", true, { elapsedMs }));
+        }
       }
 
       if (runtime.recvScope === "twins") recordTwinsOutcome(true);
@@ -1316,6 +1394,11 @@
       const penalized = new Set(targetChars);
       if (target.length === 1 && guess.length === 1 && MORSE_MAP[guess]) {
         penalized.add(guess);
+        if (guess !== target) {
+          const pairKey = [target, guess].sort().join(":");
+          persisted.confusions[pairKey] = (persisted.confusions[pairKey] || 0) + 1;
+          savePersisted();
+        }
       } else {
         for (let i = 0; i < guess.length; i++) {
           const g = guess[i];
@@ -1627,12 +1710,18 @@
           const val = Math.abs(deltaInfo.delta);
           deltaHtml = `<span class="mastery-delta ${isPos ? "is-pos" : "is-neg"}">${sign}${val}%</span>`;
         }
+        const rec = persisted.stats[ch];
+        const avgSend = rec?.send?.avgMs || 0;
+        const avgRecv = rec?.receive?.avgMs || 0;
+        const avgMs =
+          avgSend && avgRecv ? Math.round((avgSend + avgRecv) / 2) : avgSend || avgRecv;
+        const avgStr = avgMs > 0 ? ` · Avg ${(avgMs / 1000).toFixed(1)}s` : "";
         return `
           <button
             class="mastery-cell ${active ? "" : "is-inactive"} ${masteredCls}"
             type="button"
             data-drill-char="${ch}"
-            title="${label} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
+            title="${label} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%${avgStr}"
           >
             ${deltaHtml}
             <span>${ch}</span>
@@ -2079,6 +2168,7 @@
 
     dom.btnSendReveal.addEventListener("click", () => {
       const ch = getCurrentSendChar();
+      runtime.sendUsedHint = true;
       populateSendHint(ch);
       audio.playSequence(ch, { wpm: persisted.wpm, sound: true });
     });
@@ -2144,8 +2234,14 @@
     }
 
     dom.btnRecvCheck.addEventListener("click", () => checkReceiveAnswer());
-    dom.btnRecvReplay.addEventListener("click", () => playReceiveCurrent(0));
-    dom.btnRecvSlower.addEventListener("click", () => playReceiveCurrent(-5));
+    dom.btnRecvReplay.addEventListener("click", () => {
+      if (!runtime.recvAnswered) runtime.recvReplayCount += 1;
+      playReceiveCurrent(0);
+    });
+    dom.btnRecvSlower.addEventListener("click", () => {
+      if (!runtime.recvAnswered) runtime.recvReplayCount += 1;
+      playReceiveCurrent(-5);
+    });
     dom.btnRecvNext.addEventListener("click", () => {
       if (runtime.topMode === "learn") advanceLearnStep();
       else nextReceiveTarget();
@@ -2192,6 +2288,7 @@
         checkReceiveAnswer();
       } else if (e.key === " " && runtime.recvScope !== "phrases") {
         e.preventDefault();
+        if (!runtime.recvAnswered) runtime.recvReplayCount += 1;
         playReceiveCurrent(0);
       }
     });
@@ -2367,6 +2464,7 @@
       } else if (runtime.mode === "receive" && !inInput) {
         if (e.code === "Space") {
           e.preventDefault();
+          if (!runtime.recvAnswered) runtime.recvReplayCount += 1;
           playReceiveCurrent(0);
           return;
         }

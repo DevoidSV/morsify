@@ -346,6 +346,7 @@ function pickAdaptiveChar(activePool, statsMap, direction, lastChar) {
   const pool = activePool.length > 0 ? activePool : ALL_LETTERS;
   if (pool.length === 1) return pool[0];
 
+  const now = Date.now();
   const weights = pool.map((ch) => {
     if (ch === lastChar) return pool.length === 2 ? 0.35 : 0.05;
     const entry = statsMap[ch]?.[direction] || { hits: 0, misses: 0, streak: 0 };
@@ -355,7 +356,23 @@ function pickAdaptiveChar(activePool, statsMap, direction, lastChar) {
     const accuracy = entry.hits / total;
     const missPenalty = (1 - accuracy) * 5.0;
     const streakDecay = Math.max(0.3, 2.0 - entry.streak * 0.35);
-    return Math.max(0.35, 0.7 + missPenalty + streakDecay);
+
+    // Spaced-repetition forgetting curve: gently resurface letters not practiced in 1+ days
+    let forgettingBoost = 0;
+    if (entry.lastSeenAt && now > entry.lastSeenAt) {
+      const daysSince = (now - entry.lastSeenAt) / 86400000;
+      if (daysSince >= 1) {
+        forgettingBoost = Math.min(3.5, Math.log2(1 + daysSince) * 1.1);
+      }
+    }
+
+    // Speed fluency: favor letters with slower rolling recall time (> 2s)
+    const speedBoost =
+      entry.avgMs && entry.avgMs > 2000
+        ? Math.min(2.5, (entry.avgMs - 2000) / 3500)
+        : 0;
+
+    return Math.max(0.35, 0.7 + missPenalty + streakDecay + forgettingBoost + speedBoost);
   });
 
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
@@ -379,10 +396,11 @@ function getWeakLetters(activePool, statsMap, maxCount = 3) {
     if (!rec) continue;
     const hits = (rec.send?.hits || 0) + (rec.receive?.hits || 0);
     const misses = (rec.send?.misses || 0) + (rec.receive?.misses || 0);
-    if (misses === 0) continue;
+    if (misses < 0.5) continue;
     const acc = hits / (hits + misses);
-    const streakBroken = (rec.send?.streak === 0 && (rec.send?.misses || 0) > 0) ||
-      (rec.receive?.streak === 0 && (rec.receive?.misses || 0) > 0);
+    const streakBroken =
+      (rec.send?.streak === 0 && (rec.send?.misses || 0) >= 0.5) ||
+      (rec.receive?.streak === 0 && (rec.receive?.misses || 0) >= 0.5);
     // Only flag as weak if accuracy < 85% or streak was just broken
     if (acc < 0.85 || streakBroken) {
       const score = (1 - acc) * 5 + Math.min(3, misses * 0.6) + (streakBroken ? 1.2 : 0);
