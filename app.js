@@ -1648,6 +1648,8 @@
         if (isListening) {
           dom.voiceBar.hidden = false;
           dom.voiceBar.classList.remove("is-error");
+          dom.voicePulseDot.hidden = false;
+          dom.btnVoiceStop.textContent = "Stop Mic";
           dom.voiceHeard.textContent = "";
           updateVoicePrompt();
         } else if (!dom.voiceBar.classList.contains("is-error")) {
@@ -1659,6 +1661,7 @@
         dom.voiceBar.hidden = false;
         dom.voiceBar.classList.add("is-error");
         dom.voicePulseDot.hidden = true;
+        dom.btnVoiceStop.textContent = "Dismiss";
         dom.voiceStatusText.textContent = msg;
         dom.voiceHeard.textContent = "";
       };

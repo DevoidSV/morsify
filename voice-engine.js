@@ -242,21 +242,41 @@
         };
 
         rec.onerror = (event) => {
-          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-            this.active = false;
-            this.onStateChange(false);
-            this.onError("Microphone permission denied. Allow mic access in your browser to use Voice mode.");
-          } else if (event.error === "no-speech" || event.error === "aborted") {
+          if (event.error === "no-speech" || event.error === "aborted") {
             // Normal silence timeout — onend will gently restart if still active
+            return;
+          }
+
+          // Stop immediately on fatal errors so onend never loops/flashes between Listening and Error
+          this.active = false;
+          this.recognition = null;
+
+          if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+            this.onError(
+              "Microphone permission denied. Allow mic access in your browser to use Voice mode."
+            );
+          } else if (event.error === "network") {
+            const isBrave = Boolean(navigator.brave);
+            this.onError(
+              isBrave
+                ? "Voice input isn’t supported in Brave — Brave blocks Chromium’s cloud speech-to-text service for privacy. Use Chrome, Edge, or Safari for Voice mode."
+                : "Voice recognition couldn’t reach your browser’s speech service (network error). If you’re using Brave or a privacy-hardened browser, try Chrome, Edge, or Safari."
+            );
+          } else if (event.error === "audio-capture") {
+            this.onError(
+              "No microphone detected. Check your mic connection and browser permissions."
+            );
           } else {
             this.onError(`Voice error: ${event.error}`);
           }
+
+          this.onStateChange(false);
         };
 
         rec.onend = () => {
-          if (this.active) {
+          if (this.active && this.recognition === rec) {
             setTimeout(() => {
-              if (!this.active) return;
+              if (!this.active || this.recognition !== rec) return;
               try {
                 rec.start();
               } catch {
