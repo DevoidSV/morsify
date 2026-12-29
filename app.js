@@ -162,6 +162,13 @@
       lamp: $("panel-lamp"),
     },
 
+    btnVoice: $("btn-voice"),
+    voiceBtnLabel: $("voice-btn-label"),
+    voiceBar: $("voice-bar"),
+    voicePulseDot: $("voice-pulse-dot"),
+    voiceStatusText: $("voice-status-text"),
+    voiceHeard: $("voice-heard"),
+    btnVoiceStop: $("btn-voice-stop"),
     btnTheme: $("btn-theme"),
     iconSun: $("icon-sun"),
     iconMoon: $("icon-moon"),
@@ -455,6 +462,116 @@
     if (metaTheme) metaTheme.setAttribute("content", isLight ? "#f5f1ea" : "#131210");
   }
 
+  function updateVoicePrompt() {
+    const voice = window.MorseVoice?.engine;
+    if (!voice || !voice.active) return;
+    dom.voiceBar.classList.remove("is-error");
+    dom.voicePulseDot.hidden = false;
+
+    if (runtime.mode === "send") {
+      dom.voiceStatusText.textContent = 'Listening — say "dot / dash" or "dit / dah"';
+    } else if (runtime.mode === "receive") {
+      dom.voiceStatusText.textContent =
+        runtime.recvScope === "letters"
+          ? 'Listening — say the letter (e.g. "A", "Alpha")'
+          : "Listening — say the decoded word";
+    } else if (runtime.mode === "lamp") {
+      dom.voiceStatusText.textContent =
+        runtime.lampBank === "letters"
+          ? 'Listening — say the letter (e.g. "S", "Sierra")'
+          : 'Listening — say the decoded word (e.g. "shell")';
+    }
+  }
+
+  function handleVoiceTranscript(primary, alternatives) {
+    if (isModalOpen()) return;
+    const { parseMorseSpeech, parseLetterSpeech, parseWordSpeech } = window.MorseVoice;
+    dom.voiceHeard.textContent = `Heard: "${primary}"`;
+
+    if (runtime.mode === "send") {
+      if (runtime.sendLocked) return;
+      let symbols = [];
+      for (const alt of alternatives) {
+        symbols = parseMorseSpeech(alt);
+        if (symbols.length > 0) break;
+      }
+      if (symbols.length === 0) return;
+      for (const sym of symbols) {
+        if (runtime.sendLocked) break;
+        inputSendSymbol(sym, true);
+      }
+      return;
+    }
+
+    if (runtime.mode === "receive") {
+      if (runtime.recvAnswered) return;
+      if (runtime.recvScope === "letters") {
+        let letter = null;
+        for (const alt of alternatives) {
+          const parsed = parseLetterSpeech(alt);
+          if (parsed && MORSE_MAP[parsed]) {
+            letter = parsed;
+            if (letter === runtime.recvTarget.toUpperCase()) break;
+          }
+        }
+        if (letter) checkReceiveAnswer(letter);
+      } else {
+        const target = runtime.recvTarget.toUpperCase();
+        let word = "";
+        for (const alt of alternatives) {
+          const parsed = parseWordSpeech(alt);
+          if (!parsed) continue;
+          if (!word) word = parsed;
+          if (parsed === target) {
+            word = parsed;
+            break;
+          }
+        }
+        if (word) {
+          dom.recvInput.value = word;
+          checkReceiveAnswer(word);
+        }
+      }
+      return;
+    }
+
+    if (runtime.mode === "lamp") {
+      if (runtime.lampSolvedCurrent) return;
+      if (runtime.lampBank === "letters") {
+        for (const alt of alternatives) {
+          const parsed = parseLetterSpeech(alt);
+          if (parsed && MORSE_MAP[parsed]) {
+            dom.lampAnswer.value = parsed;
+            checkLampAnswer();
+            return;
+          }
+        }
+      } else {
+        const target = runtime.lampTarget.toUpperCase();
+        const ktaneSet = runtime.lampBank === "ktane" ? new Set(KTANE_WORDS) : null;
+        let chosen = "";
+        for (const alt of alternatives) {
+          const parsed = parseWordSpeech(alt);
+          if (!parsed) continue;
+          if (parsed === target) {
+            chosen = parsed;
+            break;
+          }
+          if (ktaneSet && ktaneSet.has(parsed)) {
+            chosen = parsed;
+          } else if (!chosen) {
+            chosen = parsed;
+          }
+        }
+        if (chosen) {
+          dom.lampAnswer.value = chosen;
+          updateLampKtaneFilter();
+          checkLampAnswer();
+        }
+      }
+    }
+  }
+
   function isModalOpen() {
     return (
       dom.modalSettings.classList.contains("is-open") ||
@@ -593,6 +710,7 @@
     Object.entries(dom.panels).forEach(([key, panel]) => {
       panel.classList.toggle("is-active", key === newMode);
     });
+    updateVoicePrompt();
 
     if (fromLearn) return;
 
@@ -1323,6 +1441,43 @@
     dom.practiceTabs.forEach((tab) => {
       tab.addEventListener("click", () => switchMode(tab.dataset.mode));
     });
+
+    // Voice input toggle (Web Speech API)
+    if (window.MorseVoice?.engine) {
+      const voice = window.MorseVoice.engine;
+      voice.onStateChange = (isListening) => {
+        dom.btnVoice.classList.toggle("is-listening", isListening);
+        dom.btnVoice.setAttribute("aria-pressed", String(isListening));
+        if (dom.voiceBtnLabel) {
+          dom.voiceBtnLabel.textContent = isListening ? "Listening" : "Voice";
+        }
+        if (isListening) {
+          dom.voiceBar.hidden = false;
+          dom.voiceBar.classList.remove("is-error");
+          dom.voiceHeard.textContent = "";
+          updateVoicePrompt();
+        } else if (!dom.voiceBar.classList.contains("is-error")) {
+          dom.voiceBar.hidden = true;
+        }
+      };
+
+      voice.onError = (msg) => {
+        dom.voiceBar.hidden = false;
+        dom.voiceBar.classList.add("is-error");
+        dom.voicePulseDot.hidden = true;
+        dom.voiceStatusText.textContent = msg;
+        dom.voiceHeard.textContent = "";
+      };
+
+      voice.onResult = (primary, alts) => handleVoiceTranscript(primary, alts);
+
+      dom.btnVoice.addEventListener("click", () => voice.toggle());
+      dom.btnVoiceStop.addEventListener("click", () => {
+        voice.stop();
+        dom.voiceBar.classList.remove("is-error");
+        dom.voiceBar.hidden = true;
+      });
+    }
 
     // Theme toggle (Sun / Moon)
     dom.btnTheme.addEventListener("click", () => {
