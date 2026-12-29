@@ -30,9 +30,10 @@
 
   function createDefaultPersisted() {
     return {
-      guidedMode: true, // New beginners start on Stage 1 (E, T) and unlock gradually
+      guidedMode: true, // Default to Learn (Guided) mode for beginners
       guidedStage: 0, // 0-based index into CURRICULUM_STAGES
       activePool: getStagePool(0),
+      freePool: [...ALL_LETTERS], // Independent pool for Practice mode
       includeNumbers: false,
       wpm: 15,
       pitch: 650,
@@ -52,24 +53,27 @@
       if (!raw) return createDefaultPersisted();
       const parsed = JSON.parse(raw);
       const base = createDefaultPersisted();
-      // Returning users who already had saved progress before Guided Path stay in Free Practice unless they enable it
       const guidedMode =
-        typeof parsed.guidedMode === "boolean" ? parsed.guidedMode : false;
+        typeof parsed.guidedMode === "boolean" ? parsed.guidedMode : true;
       const guidedStage =
         typeof parsed.guidedStage === "number"
           ? Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, parsed.guidedStage))
           : 0;
-      const activePool =
-        Array.isArray(parsed.activePool) && parsed.activePool.length > 0
-          ? parsed.activePool.filter((c) => MORSE_MAP[c])
-          : guidedMode
-          ? getStagePool(guidedStage)
+      const freePool =
+        Array.isArray(parsed.freePool) && parsed.freePool.length > 0
+          ? parsed.freePool.filter((c) => MORSE_MAP[c])
           : [...ALL_LETTERS];
+      const activePool = guidedMode
+        ? getStagePool(guidedStage)
+        : Array.isArray(parsed.activePool) && parsed.activePool.length > 0
+        ? parsed.activePool.filter((c) => MORSE_MAP[c])
+        : freePool;
       return {
         ...base,
         ...parsed,
         guidedMode,
         guidedStage,
+        freePool,
         activePool,
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
       };
@@ -89,11 +93,14 @@
   }
 
   const runtime = {
-    mode: "send", // "send" | "receive" | "lamp"
+    topMode: persisted.guidedMode ? "learn" : "practice", // "learn" | "practice"
+    practiceMode: "send", // "send" | "receive" | "lamp"
+    learnTurnCount: 0,
+    mode: "send", // active panel: "send" | "receive" | "lamp"
 
     // Send mode
     sendScope: "letters", // "letters" | "words"
-    sendTarget: "A",
+    sendTarget: "E",
     sendWordIndex: 0,
     sendBuffer: "",
     sendLocked: false,
@@ -110,7 +117,7 @@
 
     // Receive mode
     recvScope: "letters", // "letters" | "words"
-    recvTarget: "A",
+    recvTarget: "E",
     recvCueSound: true,
     recvCueLight: true,
     recvCueDots: false,
@@ -145,7 +152,10 @@
   const $ = (id) => document.getElementById(id);
 
   const dom = {
-    tabs: document.querySelectorAll(".mode-tab"),
+    topTabs: document.querySelectorAll("[data-top-mode]"),
+    practiceSubbar: $("practice-subbar"),
+    practiceTabs: document.querySelectorAll(".practice-pill[data-mode]"),
+    learnStepBadge: $("learn-step-badge"),
     panels: {
       send: $("panel-send"),
       receive: $("panel-receive"),
@@ -291,9 +301,10 @@
   }
 
   function renderGuidedBar() {
-    updateSegmented("[data-path-mode]", "pathMode", persisted.guidedMode ? "guided" : "free");
-    dom.guidedBar.hidden = !persisted.guidedMode;
-    if (!persisted.guidedMode) return;
+    const isLearn = runtime.topMode === "learn";
+    dom.guidedBar.hidden = !isLearn;
+    dom.practiceSubbar.hidden = isLearn;
+    if (!isLearn) return;
 
     const stageIdx = persisted.guidedStage;
     const stage = CURRICULUM_STAGES[stageIdx];
@@ -329,7 +340,7 @@
 
     if (announce) {
       const stage = CURRICULUM_STAGES[clamped];
-      const wordBonus = clamped === 1 ? " Easy real words are now unlocked in Short Words!" : "";
+      const wordBonus = clamped === 1 ? " Easy real words are now unlocked!" : "";
       showStageUnlockToast(
         `Stage ${stage.id} Unlocked: ${stage.name} (${stage.letters.join(", ")})!${wordBonus}`
       );
@@ -472,10 +483,99 @@
   }
 
   // =========================================================================
-  // Mode Switching
+  // Mode Switching (Learn vs. Practice)
   // =========================================================================
 
-  function switchMode(newMode) {
+  function switchTopMode(newTopMode) {
+    runtime.topMode = newTopMode === "practice" ? "practice" : "learn";
+    persisted.guidedMode = runtime.topMode === "learn";
+
+    if (runtime.topMode === "learn") {
+      const pool = getStagePool(persisted.guidedStage);
+      persisted.activePool = persisted.includeNumbers ? [...pool, ...ALL_NUMBERS] : pool;
+    } else {
+      const free = persisted.freePool && persisted.freePool.length > 0 ? persisted.freePool : [...ALL_LETTERS];
+      persisted.activePool = persisted.includeNumbers
+        ? [...new Set([...free, ...ALL_NUMBERS])]
+        : free.filter((c) => !ALL_NUMBERS.includes(c));
+    }
+    savePersisted();
+
+    dom.topTabs.forEach((tab) => {
+      tab.setAttribute("aria-selected", String(tab.dataset.topMode === runtime.topMode));
+    });
+
+    renderGuidedBar();
+    renderMasteryStrip();
+    renderReceiveAlphaGrid();
+    renderPoolPicker();
+
+    if (runtime.topMode === "learn") {
+      runtime.learnTurnCount = 0;
+      advanceLearnStep(true);
+    } else {
+      switchMode(runtime.practiceMode || "send");
+    }
+  }
+
+  /**
+   * Unified Learn lesson step: automatically mixes Send Letters, Receive Letters,
+   * and (from Stage 2+) mistake-adaptive Easy Words.
+   */
+  function advanceLearnStep(initial = false) {
+    const stageIdx = persisted.guidedStage;
+    const turn = runtime.learnTurnCount;
+    runtime.learnTurnCount += 1;
+
+    let nextKind = "send"; // "send" | "receive"
+    let nextScope = "letters"; // "letters" | "words"
+
+    if (initial || turn === 0) {
+      nextKind = "send";
+      nextScope = "letters";
+    } else if (stageIdx === 0) {
+      // Stage 1 (E, T): alternate 2 Sends, 2 Receives
+      nextKind = Math.floor(turn / 2) % 2 === 0 ? "send" : "receive";
+      nextScope = "letters";
+    } else {
+      // Stage 2+: blend Send letters, Receive letters, and Easy Words
+      const pattern = [
+        { kind: "send", scope: "letters" },
+        { kind: "receive", scope: "letters" },
+        { kind: "send", scope: "words" },
+        { kind: "send", scope: "letters" },
+        { kind: "receive", scope: "letters" },
+        { kind: "receive", scope: "words" },
+      ];
+      const slot = pattern[turn % pattern.length];
+      nextKind = slot.kind;
+      nextScope = slot.scope;
+    }
+
+    if (dom.learnStepBadge) {
+      const labelMap = {
+        "send:letters": "Send · Letter",
+        "receive:letters": "Receive · Letter",
+        "send:words": "Send · Easy Word",
+        "receive:words": "Receive · Easy Word",
+      };
+      dom.learnStepBadge.textContent = labelMap[`${nextKind}:${nextScope}`] || "Lesson";
+    }
+
+    if (nextKind === "send") {
+      runtime.sendScope = nextScope;
+      updateSegmented("[data-send-scope]", "sendScope", nextScope);
+      switchMode("send", true);
+      nextSendTarget();
+    } else {
+      runtime.recvScope = nextScope;
+      updateSegmented("[data-recv-scope]", "recvScope", nextScope);
+      switchMode("receive", true);
+      nextReceiveTarget();
+    }
+  }
+
+  function switchMode(newMode, fromLearn = false) {
     clearLampCountdown();
     audio.stopAll();
     dom.recvBeacon.classList.remove("is-lit");
@@ -483,12 +583,18 @@
     runtime.lampRunning = false;
 
     runtime.mode = newMode;
-    dom.tabs.forEach((tab) => {
+    if (!fromLearn && runtime.topMode === "practice") {
+      runtime.practiceMode = newMode;
+    }
+
+    dom.practiceTabs.forEach((tab) => {
       tab.setAttribute("aria-selected", String(tab.dataset.mode === newMode));
     });
     Object.entries(dom.panels).forEach(([key, panel]) => {
       panel.classList.toggle("is-active", key === newMode);
     });
+
+    if (fromLearn) return;
 
     if (newMode === "send") {
       renderSendPrompt();
@@ -657,7 +763,10 @@
             ? `Word "${runtime.sendTarget}" sent!`
             : `Correct — ${ch} is ${formatMorseDisplay(expected)}`;
         dom.sendFeedback.className = "feedback-banner is-ok";
-        setTimeout(() => nextSendTarget(), 360);
+        setTimeout(() => {
+          if (runtime.topMode === "learn") advanceLearnStep();
+          else nextSendTarget();
+        }, 360);
       }
     } else if (!expected.startsWith(runtime.sendBuffer)) {
       // Wrong prefix — immediate feedback so user can retry cleanly
@@ -845,7 +954,10 @@
       dom.recvFeedback.className = "feedback-banner is-ok";
       dom.recvStreak.textContent = String(runtime.recvStreak);
       dom.recvAccuracy.textContent = formatAccuracy(runtime.recvHits, runtime.recvTotal);
-      setTimeout(() => nextReceiveTarget(), 620);
+      setTimeout(() => {
+        if (runtime.topMode === "learn") advanceLearnStep();
+        else nextReceiveTarget();
+      }, 620);
     } else {
       runtime.recvStreak = 0;
       target.split("").forEach((c) => recordResult(c, "receive", false));
@@ -1202,8 +1314,13 @@
   // =========================================================================
 
   function wireEvents() {
-    // Mode tabs
-    dom.tabs.forEach((tab) => {
+    // Top-level Learn | Practice tabs
+    dom.topTabs.forEach((tab) => {
+      tab.addEventListener("click", () => switchTopMode(tab.dataset.topMode));
+    });
+
+    // Practice sub-bar tabs (Send | Receive | Blinking Light)
+    dom.practiceTabs.forEach((tab) => {
       tab.addEventListener("click", () => switchMode(tab.dataset.mode));
     });
 
@@ -1330,80 +1447,59 @@
       renderReceiveAlphaGrid();
     });
 
-    // Pool presets (switches to Free Practice custom pool)
+    // Pool presets (updates Practice pool and switches to Practice mode)
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = POOL_PRESETS[btn.dataset.preset];
         if (!preset) return;
-        persisted.guidedMode = false;
-        persisted.activePool = [...preset.chars];
+        persisted.freePool = [...preset.chars];
         if (persisted.includeNumbers && btn.dataset.preset === "all_letters") {
-          persisted.activePool = [...ALL_LETTERS, ...ALL_NUMBERS];
+          persisted.freePool = [...ALL_LETTERS, ...ALL_NUMBERS];
         }
+        persisted.activePool = [...persisted.freePool];
         savePersisted();
-        renderGuidedBar();
-        renderPoolPicker();
-        renderMasteryStrip();
-        renderReceiveAlphaGrid();
-        nextSendTarget();
+        switchTopMode("practice");
       });
     });
 
-    // Individual character pool toggle (switches to Free Practice custom pool)
+    // Individual character pool toggle (updates Practice pool and switches to Practice mode)
     dom.poolPickerGrid.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-pool-char]");
       if (!btn) return;
       const ch = btn.dataset.poolChar;
-      persisted.guidedMode = false;
-      const idx = persisted.activePool.indexOf(ch);
+      const pool = [...persisted.activePool];
+      const idx = pool.indexOf(ch);
       if (idx >= 0) {
-        if (persisted.activePool.length <= 1) return; // keep at least 1 active
-        persisted.activePool.splice(idx, 1);
+        if (pool.length <= 1) return; // keep at least 1 active
+        pool.splice(idx, 1);
       } else {
-        persisted.activePool.push(ch);
+        pool.push(ch);
       }
+      persisted.freePool = pool;
+      persisted.activePool = pool;
+      persisted.guidedMode = false;
+      runtime.topMode = "practice";
       savePersisted();
+      dom.topTabs.forEach((tab) => {
+        tab.setAttribute("aria-selected", String(tab.dataset.topMode === "practice"));
+      });
       renderGuidedBar();
       renderPoolPicker();
       renderMasteryStrip();
       renderReceiveAlphaGrid();
     });
 
-    // Guided Path vs All A-Z toggle
-    document.querySelectorAll("[data-path-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.pathMode;
-        if (mode === "guided") {
-          applyGuidedStage(persisted.guidedStage, false);
-        } else {
-          persisted.guidedMode = false;
-          persisted.activePool = persisted.includeNumbers
-            ? [...ALL_LETTERS, ...ALL_NUMBERS]
-            : [...ALL_LETTERS];
-          savePersisted();
-          renderGuidedBar();
-          renderMasteryStrip();
-          renderReceiveAlphaGrid();
-          renderPoolPicker();
-        }
-        if (runtime.mode === "receive") nextReceiveTarget();
-        else nextSendTarget();
-      });
-    });
-
     dom.btnStagePrev.addEventListener("click", () => {
       if (persisted.guidedStage > 0) {
         applyGuidedStage(persisted.guidedStage - 1, false);
-        if (runtime.mode === "receive") nextReceiveTarget();
-        else nextSendTarget();
+        advanceLearnStep(true);
       }
     });
 
     dom.btnStageNext.addEventListener("click", () => {
       if (persisted.guidedStage < CURRICULUM_STAGES.length - 1) {
         applyGuidedStage(persisted.guidedStage + 1, false);
-        if (runtime.mode === "receive") nextReceiveTarget();
-        else nextSendTarget();
+        advanceLearnStep(true);
       }
     });
 
@@ -1518,7 +1614,10 @@
       audio.playSequence(getCurrentSendChar(), { wpm: persisted.wpm, sound: true });
     });
 
-    dom.btnSendSkip.addEventListener("click", () => nextSendTarget());
+    dom.btnSendSkip.addEventListener("click", () => {
+      if (runtime.topMode === "learn") advanceLearnStep();
+      else nextSendTarget();
+    });
 
     // ---- RECEIVE MODE EVENTS ----
     document.querySelectorAll("[data-recv-scope]").forEach((btn) => {
@@ -1549,7 +1648,10 @@
     dom.btnRecvCheck.addEventListener("click", () => checkReceiveAnswer());
     dom.btnRecvReplay.addEventListener("click", () => playReceiveCurrent(0));
     dom.btnRecvSlower.addEventListener("click", () => playReceiveCurrent(-5));
-    dom.btnRecvNext.addEventListener("click", () => nextReceiveTarget());
+    dom.btnRecvNext.addEventListener("click", () => {
+      if (runtime.topMode === "learn") advanceLearnStep();
+      else nextReceiveTarget();
+    });
 
     dom.btnRecvHint.addEventListener("click", () => {
       const target = runtime.recvTarget.toUpperCase();
@@ -1806,18 +1908,15 @@
     dom.lampSolved.textContent = String(persisted.lampSolved);
 
     renderReferenceChart();
-    renderGuidedBar();
-    renderMasteryStrip();
-    renderReceiveAlphaGrid();
     renderLampKeyboard();
     renderLampKtaneWords();
     syncLampKtaneVisibility();
     wireEvents();
 
-    // Pick initial targets
-    nextSendTarget();
+    // Pick initial targets & enter default top mode (Learn by default)
     runtime.recvTarget = pickAdaptiveChar(persisted.activePool, persisted.stats, "receive", null);
     runtime.lampTarget = pickLampTarget();
+    switchTopMode(runtime.topMode);
   }
 
   init();
