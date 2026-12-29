@@ -44,7 +44,33 @@ const MORSE_NUMBERS = {
   9: "----.",
 };
 
-const MORSE_MAP = { ...MORSE_LETTERS, ...MORSE_NUMBERS };
+const MORSE_PUNCTUATION = {
+  ".": ".-.-.-",
+  ",": "--..--",
+  "?": "..--..",
+  "!": "-.-.--",
+  "/": "-..-.",
+  "-": "-....-",
+  "'": ".----.",
+  ":": "---...",
+  "@": ".--.-.",
+  "=": "-...-",
+};
+
+const PUNCTUATION_NAMES = {
+  ".": "Period",
+  ",": "Comma",
+  "?": "Question Mark",
+  "!": "Exclamation Mark",
+  "/": "Slash",
+  "-": "Hyphen",
+  "'": "Apostrophe",
+  ":": "Colon",
+  "@": "At Sign",
+  "=": "Equals",
+};
+
+const MORSE_MAP = { ...MORSE_LETTERS, ...MORSE_NUMBERS, ...MORSE_PUNCTUATION };
 
 const REVERSE_MORSE_MAP = Object.fromEntries(
   Object.entries(MORSE_MAP).map(([char, code]) => [code, char])
@@ -52,6 +78,7 @@ const REVERSE_MORSE_MAP = Object.fromEntries(
 
 const ALL_LETTERS = Object.keys(MORSE_LETTERS);
 const ALL_NUMBERS = Object.keys(MORSE_NUMBERS);
+const ALL_PUNCTUATION = Object.keys(MORSE_PUNCTUATION);
 
 const POOL_PRESETS = {
   all_letters: {
@@ -164,24 +191,73 @@ const CURRICULUM_STAGES = [
   },
 ];
 
+const BONUS_NUMBER_STAGES = [
+  {
+    id: 1,
+    name: "Numbers 1–5",
+    track: "numbers",
+    letters: ["1", "2", "3", "4", "5"],
+    desc: "Pattern: leading dots count up from 1 to 5, followed by dashes.",
+  },
+  {
+    id: 2,
+    name: "Numbers 6–0",
+    track: "numbers",
+    letters: ["6", "7", "8", "9", "0"],
+    desc: "Pattern: leading dashes count up from 6 to 9, and five dashes for 0.",
+  },
+];
+
+const BONUS_PUNCTUATION_STAGES = [
+  {
+    id: 1,
+    name: "Core Punctuation",
+    track: "punctuation",
+    letters: [".", ",", "?", "!", "/"],
+    desc: "Everyday punctuation marks: period, comma, question, exclamation, and slash.",
+  },
+  {
+    id: 2,
+    name: "Extended Punctuation",
+    track: "punctuation",
+    letters: ["-", "'", ":", "@", "="],
+    desc: "Extra symbols: hyphen, apostrophe, colon, at sign, and equals.",
+  },
+];
+
 /**
- * Cumulative letters unlocked at a given 0-based curriculum stage index.
+ * Return the stage array for the given Learn track ("alphabet", "numbers", "punctuation", "extras").
  */
-function getStagePool(stageIndex) {
-  const clamped = Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex));
+function getTrackStages(track = "alphabet") {
+  if (track === "numbers") return BONUS_NUMBER_STAGES;
+  if (track === "punctuation") return BONUS_PUNCTUATION_STAGES;
+  if (track === "extras") {
+    return [...BONUS_NUMBER_STAGES, ...BONUS_PUNCTUATION_STAGES].map((s, idx) => ({
+      ...s,
+      id: idx + 1,
+    }));
+  }
+  return CURRICULUM_STAGES;
+}
+
+/**
+ * Cumulative characters unlocked at a given 0-based stage index for a stage list.
+ */
+function getStagePool(stageIndex, stages = CURRICULUM_STAGES) {
+  const clamped = Math.max(0, Math.min(stages.length - 1, stageIndex));
   const pool = [];
   for (let i = 0; i <= clamped; i++) {
-    pool.push(...CURRICULUM_STAGES[i].letters);
+    pool.push(...stages[i].letters);
   }
   return pool;
 }
 
 /**
- * Check how many letters in the current stage have reached readiness (>= 55% mastery, ~3 hits)
+ * Check how many characters in the current stage have reached readiness (>= 55% mastery, ~3 hits)
  * for the given direction ("send", "receive", or "both").
  */
-function getStageReadiness(statsMap, stageIndex, direction = "send") {
-  const stage = CURRICULUM_STAGES[Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex))];
+function getStageReadiness(statsMap, stageIndex, direction = "send", stages = CURRICULUM_STAGES) {
+  const stage = stages[Math.max(0, Math.min(stages.length - 1, stageIndex))];
   const letters = stage.letters;
   let readyCount = 0;
   for (const ch of letters) {
@@ -365,14 +441,20 @@ function getCharMastery(statsMap, ch, direction = "both") {
 window.MorseData = {
   MORSE_LETTERS,
   MORSE_NUMBERS,
+  MORSE_PUNCTUATION,
+  PUNCTUATION_NAMES,
   MORSE_MAP,
   REVERSE_MORSE_MAP,
   ALL_LETTERS,
   ALL_NUMBERS,
+  ALL_PUNCTUATION,
   POOL_PRESETS,
   CURRICULUM_STAGES,
+  BONUS_NUMBER_STAGES,
+  BONUS_PUNCTUATION_STAGES,
   KTANE_WORDS,
   COMMON_WORDS,
+  getTrackStages,
   getStagePool,
   getStageReadiness,
   getWeakLetters,

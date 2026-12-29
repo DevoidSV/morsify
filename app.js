@@ -9,10 +9,13 @@
     MORSE_MAP,
     ALL_LETTERS,
     ALL_NUMBERS,
+    ALL_PUNCTUATION,
+    PUNCTUATION_NAMES,
     POOL_PRESETS,
     CURRICULUM_STAGES,
     KTANE_WORDS,
     COMMON_WORDS,
+    getTrackStages,
     getStagePool,
     getStageReadiness,
     getWeakLetters,
@@ -31,11 +34,14 @@
   function createDefaultPersisted() {
     return {
       guidedMode: true, // Default to Learn (Guided) mode for beginners
-      guidedPhase: "send", // "send" (Phase 1: learn all A-Z) | "receive" (Phase 2: decode A-Z)
-      guidedStage: 0, // 0-based index into CURRICULUM_STAGES
+      learnTrack: "alphabet", // "alphabet" | "numbers" | "punctuation" | "extras"
+      alphabetGraduated: false, // Becomes true after finishing both Send & Receive for A-Z
+      guidedPhase: "send", // "send" (Phase 1) | "receive" (Phase 2)
+      guidedStage: 0, // 0-based index into current track's stages
       activePool: getStagePool(0),
       freePool: [...ALL_LETTERS], // Independent pool for Practice mode
-      includeNumbers: false,
+      includeNumbers: false, // Opt-in: disabled by default
+      includePunctuation: false, // Opt-in: disabled by default
       wpm: 15,
       pitch: 650,
       volume: 70,
@@ -56,17 +62,25 @@
       const base = createDefaultPersisted();
       const guidedMode =
         typeof parsed.guidedMode === "boolean" ? parsed.guidedMode : true;
+      const validTracks = ["alphabet", "numbers", "punctuation", "extras"];
+      const learnTrack = validTracks.includes(parsed.learnTrack)
+        ? parsed.learnTrack
+        : "alphabet";
+      const trackStages = getTrackStages(learnTrack);
+      const alphabetGraduated = Boolean(parsed.alphabetGraduated);
       const guidedPhase = parsed.guidedPhase === "receive" ? "receive" : "send";
       const guidedStage =
         typeof parsed.guidedStage === "number"
-          ? Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, parsed.guidedStage))
+          ? Math.max(0, Math.min(trackStages.length - 1, parsed.guidedStage))
           : 0;
+      const includeNumbers = Boolean(parsed.includeNumbers);
+      const includePunctuation = Boolean(parsed.includePunctuation);
       const freePool =
         Array.isArray(parsed.freePool) && parsed.freePool.length > 0
           ? parsed.freePool.filter((c) => MORSE_MAP[c])
           : [...ALL_LETTERS];
       const activePool = guidedMode
-        ? getStagePool(guidedStage)
+        ? getStagePool(guidedStage, trackStages)
         : Array.isArray(parsed.activePool) && parsed.activePool.length > 0
         ? parsed.activePool.filter((c) => MORSE_MAP[c])
         : freePool;
@@ -74,8 +88,12 @@
         ...base,
         ...parsed,
         guidedMode,
+        learnTrack,
+        alphabetGraduated,
         guidedPhase,
         guidedStage,
+        includeNumbers,
+        includePunctuation,
         freePool,
         activePool,
         stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
@@ -266,6 +284,9 @@
     guidedReadiness: $("guided-readiness"),
     btnStagePrev: $("btn-stage-prev"),
     btnStageNext: $("btn-stage-next"),
+    learnGraduationBar: $("learn-graduation-bar"),
+    learnGradTitle: $("learn-grad-title"),
+    learnGradDesc: $("learn-grad-desc"),
     stageUnlockToast: $("stage-unlock-toast"),
 
     // Modals
@@ -278,6 +299,7 @@
     sliderPitch: $("slider-pitch"),
     valPitch: $("val-pitch"),
     chkNumbers: $("chk-numbers"),
+    chkPunctuation: $("chk-punctuation"),
     poolPickerGrid: $("pool-picker-grid"),
     btnResetProgress: $("btn-reset-progress"),
 
@@ -285,6 +307,7 @@
     btnCloseReference: $("btn-close-reference"),
     refLettersGrid: $("ref-letters-grid"),
     refNumbersGrid: $("ref-numbers-grid"),
+    refPunctuationGrid: $("ref-punctuation-grid"),
 
     modalKeyboardGuide: $("modal-keyboard-guide"),
     btnCloseGuide: $("btn-close-guide"),
@@ -298,6 +321,35 @@
   // Helpers
   // =========================================================================
 
+  function getCurrentTrackStages() {
+    return getTrackStages(persisted.learnTrack);
+  }
+
+  function getOptionalExtras() {
+    const extras = [];
+    if (persisted.includeNumbers) extras.push(...ALL_NUMBERS);
+    if (persisted.includePunctuation) extras.push(...ALL_PUNCTUATION);
+    return extras;
+  }
+
+  function getAllAvailableChars() {
+    return [...ALL_LETTERS, ...getOptionalExtras()];
+  }
+
+  function isAlphabetGraduated() {
+    if (persisted.alphabetGraduated) return true;
+    const allDone = ALL_LETTERS.every(
+      (ch) =>
+        getCharMastery(persisted.stats, ch, "send") >= 0.55 &&
+        getCharMastery(persisted.stats, ch, "receive") >= 0.55
+    );
+    if (allDone) {
+      persisted.alphabetGraduated = true;
+      savePersisted();
+    }
+    return allDone;
+  }
+
   let unlockToastTimer = null;
 
   function showStageUnlockToast(message) {
@@ -307,46 +359,92 @@
     dom.stageUnlockToast.hidden = false;
     unlockToastTimer = setTimeout(() => {
       dom.stageUnlockToast.hidden = true;
-    }, 5500);
+    }, 6000);
   }
 
   function renderGuidedBar() {
     const isLearn = runtime.topMode === "learn";
     dom.guidedBar.hidden = !isLearn;
     dom.practiceSubbar.hidden = isLearn;
-    if (!isLearn) return;
+    if (!isLearn) {
+      if (dom.learnGraduationBar) dom.learnGraduationBar.hidden = true;
+      return;
+    }
 
+    const stages = getCurrentTrackStages();
+    const track = persisted.learnTrack || "alphabet";
     const phase = persisted.guidedPhase === "receive" ? "receive" : "send";
-    const stageIdx = persisted.guidedStage;
-    const stage = CURRICULUM_STAGES[stageIdx];
-    const readiness = getStageReadiness(persisted.stats, stageIdx, phase);
+    const stageIdx = Math.max(0, Math.min(stages.length - 1, persisted.guidedStage));
+    const stage = stages[stageIdx];
+    const readiness = getStageReadiness(persisted.stats, stageIdx, phase, stages);
 
     updateSegmented("[data-learn-phase]", "learnPhase", phase);
     const phaseLabel = phase === "send" ? "Phase 1 (Send)" : "Phase 2 (Receive)";
-    dom.guidedStageLabel.textContent = `${phaseLabel} · Stage ${stage.id}/${CURRICULUM_STAGES.length} · ${stage.name}`;
+    const trackPrefix =
+      track === "numbers"
+        ? "Numbers · "
+        : track === "punctuation"
+        ? "Punctuation · "
+        : track === "extras"
+        ? "Numbers & Punct · "
+        : "";
+    dom.guidedStageLabel.textContent = `${trackPrefix}${phaseLabel} · Stage ${stage.id}/${stages.length} · ${stage.name}`;
     dom.guidedStageLetters.textContent = stage.letters.join("  ");
     dom.guidedStageDesc.textContent = stage.desc;
 
-    if (stageIdx >= CURRICULUM_STAGES.length - 1 && readiness.isReady) {
+    if (stageIdx >= stages.length - 1 && readiness.isReady) {
       dom.guidedReadiness.textContent =
-        phase === "send" ? "Ready for Phase 2!" : "All 26 mastered!";
+        phase === "send"
+          ? "Ready for Phase 2!"
+          : track === "alphabet"
+          ? "Alphabet graduated!"
+          : "Track mastered!";
     } else {
       dom.guidedReadiness.textContent = `${readiness.readyCount}/${readiness.totalCount} ready`;
     }
 
     dom.btnStagePrev.disabled = stageIdx <= 0;
-    dom.btnStageNext.disabled = stageIdx >= CURRICULUM_STAGES.length - 1;
+    dom.btnStageNext.disabled = stageIdx >= stages.length - 1;
+
+    // Show optional Numbers & Punctuation graduation bar once A-Z Send + Receive are graduated (or while in a bonus track)
+    if (dom.learnGraduationBar) {
+      const showGradBar = isAlphabetGraduated() || track !== "alphabet";
+      dom.learnGraduationBar.hidden = !showGradBar;
+      if (showGradBar) {
+        dom.learnGradTitle.textContent =
+          track === "alphabet"
+            ? "Alphabet Graduated (Send + Receive)!"
+            : "Bonus Track Active";
+        dom.learnGradDesc.textContent =
+          track === "alphabet"
+            ? "Optional next steps — learn numbers or punctuation (Send first, then Receive):"
+            : "Switch tracks anytime, or return to A–Z Alphabet:";
+        document.querySelectorAll("[data-learn-track]").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.learnTrack === track);
+        });
+      }
+    }
   }
 
-  function applyGuidedStage(stageIndex, announce = false, phaseOverride = null) {
+  function applyGuidedStage(
+    stageIndex,
+    announce = false,
+    phaseOverride = null,
+    trackOverride = null
+  ) {
+    if (trackOverride && ["alphabet", "numbers", "punctuation", "extras"].includes(trackOverride)) {
+      persisted.learnTrack = trackOverride;
+    }
     if (phaseOverride === "send" || phaseOverride === "receive") {
       persisted.guidedPhase = phaseOverride;
     }
-    const clamped = Math.max(0, Math.min(CURRICULUM_STAGES.length - 1, stageIndex));
+    const stages = getCurrentTrackStages();
+    const clamped = Math.max(0, Math.min(stages.length - 1, stageIndex));
     persisted.guidedMode = true;
     persisted.guidedStage = clamped;
-    const pool = getStagePool(clamped);
-    persisted.activePool = persisted.includeNumbers ? [...pool, ...ALL_NUMBERS] : pool;
+    const pool = getStagePool(clamped, stages);
+    persisted.activePool =
+      persisted.learnTrack === "alphabet" ? [...pool, ...getOptionalExtras()] : pool;
     savePersisted();
 
     renderGuidedBar();
@@ -355,9 +453,12 @@
     renderPoolPicker();
 
     if (announce) {
-      const stage = CURRICULUM_STAGES[clamped];
+      const stage = stages[clamped];
       const phaseName = persisted.guidedPhase === "receive" ? "Receive" : "Send";
-      const wordBonus = clamped === 1 ? " Easy real words are now unlocked!" : "";
+      const wordBonus =
+        persisted.learnTrack === "alphabet" && clamped === 1
+          ? " Easy real words are now unlocked!"
+          : "";
       showStageUnlockToast(
         `${phaseName} Stage ${stage.id} Unlocked: ${stage.name} (${stage.letters.join(", ")})!${wordBonus}`
       );
@@ -384,22 +485,41 @@
     }
     savePersisted();
 
-    // Auto-advance Guided Path within the current phase (complete all 7 Send stages before graduating to Receive)
+    // Auto-advance Guided Path within the current track & phase
     if (isHit && runtime.topMode === "learn" && direction === persisted.guidedPhase) {
+      const stages = getCurrentTrackStages();
       const readiness = getStageReadiness(
         persisted.stats,
         persisted.guidedStage,
-        persisted.guidedPhase
+        persisted.guidedPhase,
+        stages
       );
       if (readiness.isReady) {
-        if (persisted.guidedStage < CURRICULUM_STAGES.length - 1) {
+        if (persisted.guidedStage < stages.length - 1) {
           applyGuidedStage(persisted.guidedStage + 1, true);
           return;
         } else if (persisted.guidedPhase === "send") {
-          // Graduated all 26 letters in Send -> unlock Phase 2: Receive starting at Stage 1 (E, T)
+          const trackLabel =
+            persisted.learnTrack === "alphabet"
+              ? "All 26 Letters"
+              : persisted.learnTrack === "numbers"
+              ? "All 10 Numbers"
+              : persisted.learnTrack === "punctuation"
+              ? "All Punctuation Marks"
+              : "All Numbers & Punctuation";
           applyGuidedStage(0, false, "receive");
           showStageUnlockToast(
-            "All 26 Letters Learned in Send! Phase 2 Unlocked: Learn to Receive (starting with E, T)!"
+            `${trackLabel} Learned in Send! Phase 2 Unlocked: Learn to Receive!`
+          );
+          audio.playFeedback("ok");
+          return;
+        } else if (persisted.learnTrack === "alphabet" && !persisted.alphabetGraduated) {
+          persisted.alphabetGraduated = true;
+          savePersisted();
+          renderGuidedBar();
+          renderMasteryStrip();
+          showStageUnlockToast(
+            "Alphabet Graduated in Send & Receive! Optional Numbers & Punctuation tracks are now unlocked above."
           );
           audio.playFeedback("ok");
           return;
@@ -628,13 +748,26 @@
     persisted.guidedMode = runtime.topMode === "learn";
 
     if (runtime.topMode === "learn") {
-      const pool = getStagePool(persisted.guidedStage);
-      persisted.activePool = persisted.includeNumbers ? [...pool, ...ALL_NUMBERS] : pool;
+      const stages = getCurrentTrackStages();
+      const pool = getStagePool(persisted.guidedStage, stages);
+      persisted.activePool =
+        persisted.learnTrack === "alphabet" ? [...pool, ...getOptionalExtras()] : pool;
     } else {
-      const free = persisted.freePool && persisted.freePool.length > 0 ? persisted.freePool : [...ALL_LETTERS];
-      persisted.activePool = persisted.includeNumbers
-        ? [...new Set([...free, ...ALL_NUMBERS])]
-        : free.filter((c) => !ALL_NUMBERS.includes(c));
+      let free =
+        persisted.freePool && persisted.freePool.length > 0
+          ? [...persisted.freePool]
+          : [...ALL_LETTERS];
+      if (persisted.includeNumbers) {
+        free = [...new Set([...free, ...ALL_NUMBERS])];
+      } else {
+        free = free.filter((c) => !ALL_NUMBERS.includes(c));
+      }
+      if (persisted.includePunctuation) {
+        free = [...new Set([...free, ...ALL_PUNCTUATION])];
+      } else {
+        free = free.filter((c) => !ALL_PUNCTUATION.includes(c));
+      }
+      persisted.activePool = free.length > 0 ? free : [...ALL_LETTERS];
     }
     savePersisted();
 
@@ -657,12 +790,13 @@
 
   /**
    * Unified Learn lesson step:
-   *  - Phase 1 (Send): goes through all 7 stages (E, T -> full A-Z) purely in Send mode
-   *    (letters + Stage 2+ easy words) so every letter is taught visually before Receive.
-   *  - Phase 2 (Receive): goes through all 7 stages in Receive mode (letters + Stage 2+ easy words).
+   *  - Phase 1 (Send): goes through all stages purely in Send mode
+   *    (letters + Stage 2+ easy words on the Alphabet track; pure symbols on Numbers/Punctuation tracks).
+   *  - Phase 2 (Receive): goes through all stages in Receive mode.
    */
   function advanceLearnStep(initial = false) {
     const phase = persisted.guidedPhase === "receive" ? "receive" : "send";
+    const track = persisted.learnTrack || "alphabet";
     const stageIdx = persisted.guidedStage;
     const turn = runtime.learnTurnCount;
     runtime.learnTurnCount += 1;
@@ -670,15 +804,23 @@
     const nextKind = phase;
     let nextScope = "letters";
 
-    if (!initial && stageIdx >= 1) {
-      // Stages 2-7: 3 letters, then 1 easy word made only of unlocked letters
+    if (!initial && track === "alphabet" && stageIdx >= 1) {
+      // Alphabet Stages 2-7: 3 letters, then 1 easy word made only of unlocked letters
       nextScope = turn % 4 === 3 ? "words" : "letters";
     }
 
     if (dom.learnStepBadge) {
+      const unit =
+        track === "numbers"
+          ? "Number"
+          : track === "punctuation"
+          ? "Punctuation"
+          : track === "extras"
+          ? "Symbol"
+          : "Letter";
       const labelMap = {
-        "send:letters": "Send · Letter",
-        "receive:letters": "Receive · Letter",
+        "send:letters": `Send · ${unit}`,
+        "receive:letters": `Receive · ${unit}`,
         "send:words": "Send · Easy Word",
         "receive:words": "Receive · Easy Word",
       };
@@ -778,7 +920,12 @@
     const expectedCode = MORSE_MAP[ch] || "";
 
     if (runtime.sendScope === "letters") {
-      dom.sendPromptLabel.textContent = "Tap this letter in Morse";
+      const punctName = PUNCTUATION_NAMES[ch];
+      dom.sendPromptLabel.textContent = punctName
+        ? `Tap this symbol in Morse (${punctName})`
+        : ALL_NUMBERS.includes(ch)
+        ? "Tap this number in Morse"
+        : "Tap this letter in Morse";
       dom.sendTarget.className = "target-char";
       dom.sendTarget.textContent = ch;
     } else {
@@ -815,8 +962,10 @@
         </div>
       `;
     } else {
+      const punctName = PUNCTUATION_NAMES[ch];
       dom.sendHint.innerHTML = `
         <div class="mnemonic-meta" style="align-items:center; text-align:center;">
+          ${punctName ? `<span class="mnemonic-word">${punctName}</span>` : ""}
           <span class="mnemonic-code">${ch}  ${formatMorseDisplay(expectedCode)}</span>
         </div>
       `;
@@ -1100,10 +1249,10 @@
   function renderReceiveAlphaGrid() {
     const chars = persisted.activePool;
     dom.recvAlphaGrid.innerHTML = chars
-      .map(
-        (ch) =>
-          `<button class="alpha-key" type="button" data-alpha="${ch}">${ch}</button>`
-      )
+      .map((ch) => {
+        const label = PUNCTUATION_NAMES[ch] ? `${ch} (${PUNCTUATION_NAMES[ch]})` : ch;
+        return `<button class="alpha-key" type="button" data-alpha="${ch}" title="${label}">${ch}</button>`;
+      })
       .join("");
   }
 
@@ -1339,13 +1488,24 @@
   // =========================================================================
 
   function renderMasteryStrip() {
-    const chars = persisted.includeNumbers
-      ? [...ALL_LETTERS, ...ALL_NUMBERS]
-      : [...ALL_LETTERS];
+    let chars;
+    if (runtime.topMode === "learn" && persisted.learnTrack === "numbers") {
+      chars = [...ALL_NUMBERS];
+    } else if (runtime.topMode === "learn" && persisted.learnTrack === "punctuation") {
+      chars = [...ALL_PUNCTUATION];
+    } else if (runtime.topMode === "learn" && persisted.learnTrack === "extras") {
+      chars = [...ALL_NUMBERS, ...ALL_PUNCTUATION];
+    } else {
+      chars = getAllAvailableChars();
+    }
     const poolSet = new Set(persisted.activePool);
+    const hasExtras =
+      persisted.includeNumbers ||
+      persisted.includePunctuation ||
+      (runtime.topMode === "learn" && persisted.learnTrack !== "alphabet");
 
     dom.masteryTitle.textContent = `Active Pool Mastery (${persisted.activePool.length} ${
-      persisted.includeNumbers ? "Characters" : "Letters"
+      hasExtras ? "Characters" : "Letters"
     })`;
 
     const weak = getWeakLetters(persisted.activePool, persisted.stats, 4);
@@ -1353,7 +1513,7 @@
       dom.masteryLegend.textContent =
         weak.length > 0
           ? `Focusing extra drills & words on: ${weak.join(", ")}`
-          : "Click any active letter to practice it now";
+          : "Click any active character to practice it now";
     }
 
     dom.masteryGrid.innerHTML = chars
@@ -1361,12 +1521,13 @@
         const active = poolSet.has(ch);
         const score = Math.round(getCharMastery(persisted.stats, ch, "both") * 100);
         const masteredCls = score >= 95 ? "is-mastered" : "";
+        const label = PUNCTUATION_NAMES[ch] ? `${ch} ${PUNCTUATION_NAMES[ch]}` : ch;
         return `
           <button
             class="mastery-cell ${active ? "" : "is-inactive"} ${masteredCls}"
             type="button"
             data-drill-char="${ch}"
-            title="${ch} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
+            title="${label} (${formatMorseDisplay(MORSE_MAP[ch])}) · Mastery ${score}%"
           >
             <span>${ch}</span>
             <span class="mastery-bar"><span class="mastery-bar-fill" style="width:${score}%"></span></span>
@@ -1377,21 +1538,21 @@
   }
 
   function renderPoolPicker() {
-    const chars = persisted.includeNumbers
-      ? [...ALL_LETTERS, ...ALL_NUMBERS]
-      : [...ALL_LETTERS];
+    const chars = getAllAvailableChars();
     const poolSet = new Set(persisted.activePool);
 
     dom.poolPickerGrid.innerHTML = chars
-      .map(
-        (ch) => `
+      .map((ch) => {
+        const title = PUNCTUATION_NAMES[ch] ? `${ch} (${PUNCTUATION_NAMES[ch]})` : ch;
+        return `
           <button
             class="pool-char-btn ${poolSet.has(ch) ? "is-selected" : ""}"
             type="button"
             data-pool-char="${ch}"
+            title="${title}"
           >${ch}</button>
-        `
-      )
+        `;
+      })
       .join("");
   }
 
@@ -1412,12 +1573,14 @@
               </button>
             `;
           }
+          const punctName = PUNCTUATION_NAMES[ch];
           return `
-            <button class="ref-item" type="button" data-ref-char="${ch}">
+            <button class="ref-item" type="button" data-ref-char="${ch}" title="${punctName ? `${ch} — ${punctName}` : ch}">
               <div class="ref-item-top">
                 <span class="ref-char">${ch}</span>
                 <span class="ref-code">${formatMorseDisplay(MORSE_MAP[ch])}</span>
               </div>
+              ${punctName ? `<span class="ref-mnemonic-word">${punctName}</span>` : ""}
             </button>
           `;
         })
@@ -1425,6 +1588,9 @@
 
     dom.refLettersGrid.innerHTML = buildItems(ALL_LETTERS);
     dom.refNumbersGrid.innerHTML = buildItems(ALL_NUMBERS);
+    if (dom.refPunctuationGrid) {
+      dom.refPunctuationGrid.innerHTML = buildItems(ALL_PUNCTUATION);
+    }
   }
 
   function updateSegmented(selector, dataKey, activeVal) {
@@ -1530,6 +1696,7 @@
       dom.sliderPitch.value = String(persisted.pitch);
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
       dom.chkNumbers.checked = persisted.includeNumbers;
+      if (dom.chkPunctuation) dom.chkPunctuation.checked = persisted.includePunctuation;
       renderPoolPicker();
       dom.modalSettings.classList.add("is-open");
     });
@@ -1596,11 +1763,13 @@
     dom.chkNumbers.addEventListener("change", () => {
       persisted.includeNumbers = dom.chkNumbers.checked;
       if (persisted.includeNumbers) {
-        const set = new Set([...persisted.activePool, ...ALL_NUMBERS]);
-        persisted.activePool = [...set];
+        persisted.activePool = [...new Set([...persisted.activePool, ...ALL_NUMBERS])];
+        persisted.freePool = [...new Set([...persisted.freePool, ...ALL_NUMBERS])];
       } else {
         persisted.activePool = persisted.activePool.filter((c) => !ALL_NUMBERS.includes(c));
+        persisted.freePool = persisted.freePool.filter((c) => !ALL_NUMBERS.includes(c));
         if (persisted.activePool.length === 0) persisted.activePool = [...ALL_LETTERS];
+        if (persisted.freePool.length === 0) persisted.freePool = [...ALL_LETTERS];
       }
       savePersisted();
       renderPoolPicker();
@@ -1608,14 +1777,33 @@
       renderReceiveAlphaGrid();
     });
 
+    if (dom.chkPunctuation) {
+      dom.chkPunctuation.addEventListener("change", () => {
+        persisted.includePunctuation = dom.chkPunctuation.checked;
+        if (persisted.includePunctuation) {
+          persisted.activePool = [...new Set([...persisted.activePool, ...ALL_PUNCTUATION])];
+          persisted.freePool = [...new Set([...persisted.freePool, ...ALL_PUNCTUATION])];
+        } else {
+          persisted.activePool = persisted.activePool.filter((c) => !ALL_PUNCTUATION.includes(c));
+          persisted.freePool = persisted.freePool.filter((c) => !ALL_PUNCTUATION.includes(c));
+          if (persisted.activePool.length === 0) persisted.activePool = [...ALL_LETTERS];
+          if (persisted.freePool.length === 0) persisted.freePool = [...ALL_LETTERS];
+        }
+        savePersisted();
+        renderPoolPicker();
+        renderMasteryStrip();
+        renderReceiveAlphaGrid();
+      });
+    }
+
     // Pool presets (updates Practice pool and switches to Practice mode)
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = POOL_PRESETS[btn.dataset.preset];
         if (!preset) return;
         persisted.freePool = [...preset.chars];
-        if (persisted.includeNumbers && btn.dataset.preset === "all_letters") {
-          persisted.freePool = [...ALL_LETTERS, ...ALL_NUMBERS];
+        if (btn.dataset.preset === "all_letters") {
+          persisted.freePool = getAllAvailableChars();
         }
         persisted.activePool = [...persisted.freePool];
         savePersisted();
@@ -1660,6 +1848,19 @@
       });
     });
 
+    document.querySelectorAll("[data-learn-track]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const track = btn.dataset.learnTrack;
+        if (!track || track === persisted.learnTrack) return;
+        // Start bonus tracks at Stage 0 in Phase 1 (Send) so new symbols are taught visually first
+        const startStage = track === "alphabet" ? CURRICULUM_STAGES.length - 1 : 0;
+        const startPhase = track === "alphabet" ? "receive" : "send";
+        applyGuidedStage(startStage, false, startPhase, track);
+        runtime.learnTurnCount = 0;
+        advanceLearnStep(true);
+      });
+    });
+
     dom.btnStagePrev.addEventListener("click", () => {
       if (persisted.guidedStage > 0) {
         applyGuidedStage(persisted.guidedStage - 1, false);
@@ -1668,7 +1869,8 @@
     });
 
     dom.btnStageNext.addEventListener("click", () => {
-      if (persisted.guidedStage < CURRICULUM_STAGES.length - 1) {
+      const stages = getCurrentTrackStages();
+      if (persisted.guidedStage < stages.length - 1) {
         applyGuidedStage(persisted.guidedStage + 1, false);
         advanceLearnStep(true);
       }
@@ -1707,12 +1909,9 @@
       dom.sliderPitch.value = String(persisted.pitch);
       dom.valPitch.textContent = `${persisted.pitch} Hz`;
       dom.chkNumbers.checked = false;
+      if (dom.chkPunctuation) dom.chkPunctuation.checked = false;
 
-      renderGuidedBar();
-      renderPoolPicker();
-      renderMasteryStrip();
-      renderReceiveAlphaGrid();
-      nextSendTarget();
+      switchTopMode("learn");
       dom.modalSettings.classList.remove("is-open");
     });
 

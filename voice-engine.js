@@ -103,6 +103,18 @@
     // Spoken digits
     zero: "0", one: "1", two: "2", three: "3", four: "4",
     five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+
+    // Spoken punctuation
+    period: ".", "full stop": ".", dot: ".",
+    comma: ",",
+    "question mark": "?", question: "?",
+    "exclamation mark": "!", "exclamation point": "!", exclamation: "!", bang: "!",
+    slash: "/", "forward slash": "/",
+    hyphen: "-", dash: "-", minus: "-",
+    apostrophe: "'", "single quote": "'",
+    colon: ":",
+    at: "@", "at sign": "@",
+    equals: "=", equal: "=", "equals sign": "=",
   };
 
   /**
@@ -138,14 +150,18 @@
   }
 
   /**
-   * Parse spoken letter/digit transcript into a single uppercase character (A-Z / 0-9) or null.
+   * Parse spoken letter/digit/punctuation transcript into a single uppercase character or null.
    */
   function parseLetterSpeech(transcript) {
     if (!transcript) return null;
-    const raw = transcript.trim().toLowerCase().replace(/[^a-z0-9\s-]/g, "");
+    const trimmed = transcript.trim();
+    if (trimmed.length === 1 && /^[.,?!/'\-:@=]$/.test(trimmed)) {
+      return trimmed;
+    }
+    const raw = trimmed.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim();
     if (!raw) return null;
 
-    // Exact multi-word alias (e.g. "double u", "x-ray")
+    // Exact multi-word alias (e.g. "double u", "x-ray", "question mark")
     if (LETTER_ALIASES[raw]) return LETTER_ALIASES[raw];
 
     // Check individual words (take the last meaningful token so "letter B" -> "B")

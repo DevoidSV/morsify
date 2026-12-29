@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <header class="app-header">
@@ -160,6 +160,20 @@
         <span id="guided-readiness" class="guided-readiness">0/2 ready</span>
         <button id="btn-stage-prev" class="subtle-btn guided-step-btn" type="button" title="Previous stage">←</button>
         <button id="btn-stage-next" class="subtle-btn guided-step-btn" type="button" title="Next stage">Next →</button>
+      </div>
+    </section>
+
+    <!-- Optional Bonus Tracks Banner (shown after graduating A-Z in both Send & Receive, or while in a bonus track) -->
+    <section id="learn-graduation-bar" class="learn-graduation-bar" hidden aria-label="Optional bonus tracks">
+      <div class="learn-grad-text">
+        <strong id="learn-grad-title">Alphabet Graduated!</strong>
+        <span id="learn-grad-desc">Optional next steps — learn numbers or punctuation (Send first, then Receive):</span>
+      </div>
+      <div class="learn-grad-actions">
+        <button class="subtle-btn grad-track-btn" type="button" data-learn-track="alphabet">A–Z Alphabet</button>
+        <button class="subtle-btn grad-track-btn" type="button" data-learn-track="numbers">Numbers (0–9)</button>
+        <button class="subtle-btn grad-track-btn" type="button" data-learn-track="punctuation">Punctuation</button>
+        <button class="subtle-btn grad-track-btn" type="button" data-learn-track="extras">Numbers + Punctuation</button>
       </div>
     </section>
 
@@ -483,6 +497,13 @@
             </div>
             <input id="chk-numbers" type="checkbox" />
           </div>
+          <div class="setting-row setting-row-inline">
+            <div>
+              <label for="chk-punctuation">Include Punctuation (. , ? ! / - ' : @ =)</label>
+              <small>Off by default — opt in when ready for symbols</small>
+            </div>
+            <input id="chk-punctuation" type="checkbox" />
+          </div>
 
           <div class="preset-row">
             <button class="subtle-btn" type="button" data-preset="all_letters">All Letters (A–Z)</button>
@@ -540,6 +561,10 @@
           <h3 class="setting-group-title">Numbers (0–9)</h3>
           <div id="ref-numbers-grid" class="ref-grid"></div>
         </div>
+        <div class="setting-group">
+          <h3 class="setting-group-title">Punctuation</h3>
+          <div id="ref-punctuation-grid" class="ref-grid"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -592,10 +617,10 @@
     </div>
   </div>
 
-  <script src="morse-data.js?v=12"></script>
+  <script src="morse-data.js?v=13"></script>
   <script src="mnemonics.js?v=5"></script>
   <script src="audio-engine.js?v=7"></script>
-  <script src="voice-engine.js?v=1"></script>
-  <script src="app.js?v=15"></script>
+  <script src="voice-engine.js?v=2"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
