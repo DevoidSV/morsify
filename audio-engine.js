@@ -227,6 +227,7 @@ class MorseAudioEngine {
       sound = true,
       loop = false,
       loopPauseUnits = 11,
+      timing = null,
       onSignal = () => {},
       onLetterStart = () => {},
       onLoopRestart = () => {},
@@ -234,12 +235,12 @@ class MorseAudioEngine {
     } = options;
 
     const unit = this.unitMs(wpm);
-    const ditMs = unit;
-    const dahMs = unit * 3;
-    const intraSymbolGap = unit;
-    const letterGap = Math.round(unit * 3 * farnsworthMultiplier);
-    const wordGap = Math.round(unit * 7 * farnsworthMultiplier);
-    const loopGap = Math.round(unit * loopPauseUnits);
+    const ditMs = timing?.ditMs ?? unit;
+    const dahMs = timing?.dahMs ?? unit * 3;
+    const intraSymbolGap = timing?.intraSymbolGap ?? unit;
+    const letterGap = timing?.letterGap ?? Math.round(unit * 3 * farnsworthMultiplier);
+    const wordGap = timing?.wordGap ?? Math.round(unit * 7 * farnsworthMultiplier);
+    const loopGap = timing?.loopGap ?? Math.round(unit * loopPauseUnits);
 
     const chars = text.toUpperCase().split("");
 

@@ -104,7 +104,7 @@
 
     // Blinking Light (KTANE) mode
     lampBank: "ktane", // "ktane" | "common" | "letters"
-    lampWpm: 13,
+    lampSpeed: "ktane", // "slow" | "ktane" | "fast"
     lampTarget: "SHELL",
     lampRunning: false,
     lampShowLoopInd: true,
@@ -794,6 +794,13 @@
     dom.lampTape.textContent = text || "Watching signal…";
   }
 
+  // Exact vanilla KTANE Morse Code timings: 0.25s dot, 0.75s dash, 0.25s symbol gap, 1.0s letter gap, 2.5s loop pause
+  const LAMP_SPEED_PRESETS = {
+    slow: { ditMs: 340, dahMs: 1020, intraSymbolGap: 340, letterGap: 1360, loopGap: 3200 },
+    ktane: { ditMs: 250, dahMs: 750, intraSymbolGap: 250, letterGap: 1000, loopGap: 2500 },
+    fast: { ditMs: 140, dahMs: 420, intraSymbolGap: 140, letterGap: 560, loopGap: 1400 },
+  };
+
   function startLampLoop() {
     runtime.lampRunning = true;
     dom.btnLampToggle.textContent = "Pause Lamp";
@@ -801,12 +808,12 @@
     let currentLetterBuf = "";
     runtime.lampTapeChunks = [];
 
+    const timing = LAMP_SPEED_PRESETS[runtime.lampSpeed] || LAMP_SPEED_PRESETS.ktane;
+
     audio.playSequence(runtime.lampTarget, {
-      wpm: runtime.lampWpm,
-      farnsworthMultiplier: 1.5, // clear inter-letter pause like KTANE
+      timing,
       sound: runtime.lampAudio,
       loop: true,
-      loopPauseUnits: 12, // unmistakable long dark pause between word loops
       onLoopRestart: () => {
         currentLetterBuf = "";
         runtime.lampTapeChunks = [];
@@ -1345,10 +1352,10 @@
       });
     });
 
-    document.querySelectorAll("[data-lamp-wpm]").forEach((btn) => {
+    document.querySelectorAll("[data-lamp-speed]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        runtime.lampWpm = Number(btn.dataset.lampWpm);
-        updateSegmented("[data-lamp-wpm]", "lampWpm", runtime.lampWpm);
+        runtime.lampSpeed = btn.dataset.lampSpeed;
+        updateSegmented("[data-lamp-speed]", "lampSpeed", runtime.lampSpeed);
         if (runtime.lampRunning) startLampLoop();
       });
     });
