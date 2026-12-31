@@ -1,7 +1,7 @@
 /**
- * Morsify — Official Hello Morse Visual Mnemonics (A–Z)
+ * Amber Key — Official Hello Morse Visual Mnemonics (A–Z)
  * Illustrations adapted from Google Creative Lab's open-source morse-learn (Apache-2.0),
- * restyled in warm alabaster & amber for Morsify's dark studio theme.
+ * restyled in warm alabaster & amber for Amber Key's dark studio theme.
  */
 
 (() => {

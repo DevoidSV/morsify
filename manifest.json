@@ -1,6 +1,6 @@
 {
-  "name": "Morsify — Morse Code Trainer",
-  "short_name": "Morsify",
+  "name": "Amber Key — Morse Code Trainer",
+  "short_name": "Amber Key",
   "description": "Two-way Morse code trainer with Send, Receive, Hello Morse mnemonics, Twins drills, and a KTANE Blinking Light simulator.",
   "start_url": "./",
   "scope": "./",

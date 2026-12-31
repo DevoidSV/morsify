@@ -1,5 +1,5 @@
 /**
- * Morsify — International Morse Code definitions, word banks, and adaptive selection helpers.
+ * Amber Key — International Morse Code definitions, word banks, and adaptive selection helpers.
  */
 
 const MORSE_LETTERS = {

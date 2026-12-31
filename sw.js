@@ -1,9 +1,9 @@
 /**
- * Morsify — Offline-first PWA Service Worker
+ * Amber Key — Offline-first PWA Service Worker
  * Network-first for HTML/CSS/JS so updates go live immediately;
  * cache-first for static mnemonic illustrations and icons.
  */
-const CACHE_NAME = "morsify-cache-v1";
+const CACHE_NAME = "amberkey-cache-v1";
 
 const CORE_ASSETS = [
   "./",

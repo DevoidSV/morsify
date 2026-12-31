@@ -1,10 +1,11 @@
 /**
- * Morsify — Main Application Controller
+ * Amber Key — Main Application Controller
  * Modes: Send (Encode), Receive (Decode), Blinking Light (KTANE-Style Simulator)
  */
 
 (() => {
-  const STORAGE_KEY = "morsify_state_v1";
+  const STORAGE_KEY = "amberkey_state_v1";
+  const LEGACY_STORAGE_KEY = "morsify_state_v1";
   const {
     MORSE_MAP,
     ALL_LETTERS,
@@ -63,7 +64,18 @@
 
   function loadPersisted() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      let raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacy) {
+          raw = legacy;
+          try {
+            localStorage.setItem(STORAGE_KEY, legacy);
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+      }
       if (!raw) return createDefaultPersisted();
       const parsed = JSON.parse(raw);
       const base = createDefaultPersisted();
@@ -2508,7 +2520,7 @@
 
   // =========================================================================
   // Hidden Dev Mode (QA & Fast Testing Tools)
-  // Unlock: tap Morsify logo 5x quickly, press Ctrl+Shift+D, or visit ?dev=1
+  // Unlock: tap Amber Key logo 5x quickly, press Ctrl+Shift+D, or visit ?dev=1
   // =========================================================================
 
   function setCharStats(chars, directions, hits, misses = 0) {
@@ -2575,7 +2587,7 @@
     }
     syncDevFab();
 
-    // Secret trigger: tap/click Morsify brand logo 5 times within 2.5s
+    // Secret trigger: tap/click Amber Key brand logo 5 times within 2.5s
     if (dom.brandLogo) {
       let tapCount = 0;
       let tapTimer = null;

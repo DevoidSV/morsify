@@ -1,5 +1,5 @@
 /**
- * Morsify — Web Audio API CW Tone Generator & Synchronized Signal Scheduler.
+ * Amber Key — Web Audio API CW Tone Generator & Synchronized Signal Scheduler.
  * Supports smooth click-free audio sidetone, Farnsworth spacing, and visual lamp callbacks.
  */
 
